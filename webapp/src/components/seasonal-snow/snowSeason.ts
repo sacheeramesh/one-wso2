@@ -15,11 +15,10 @@
 // under the License.
 
 /**
- * The Christmas effects (the snow and the hat on the One logo) show from 1 to 31
- * December, in the viewer's own time zone, every year — no one has to remember
- * to switch them on or off.
+ * Snow falls from 1 to 31 December, in the viewer's own time zone, every year —
+ * no one has to remember to switch it on or off.
  */
-export function isChristmasSeason(now: Date): boolean {
+export function isSnowSeason(now: Date): boolean {
   // getMonth() counts from 0, so 11 is December.
   return now.getMonth() === 11;
 }

@@ -14,13 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Seasonal effects: in December, snow and a Santa hat on the One logo.
+// Seasonal effects, such as the December snowfall.
 //
 // One config key, `ONE_WSO2_SEASONAL_EFFECTS`, switches all of them for a
 // deployment:
 //
 //   on            — each effect shows during its own dates (snow: 1 to 31
-//                   December, see christmasSeason.ts).
+//                   December, see snowSeason.ts).
 //   off (default) — none of them ever shows.
 //
 // Off by default like every other on/off key in config.js, so a deployment that

@@ -17,8 +17,6 @@
 import type { JSX } from "react";
 import { Box, Header } from "@wso2/oxygen-ui";
 import ChoreoLabsMark from "./ChoreoLabsMark";
-import SantaHat from "@components/seasonal/SantaHat";
-import { seasonalAvailable, useSeasonalOn } from "@components/seasonal/seasonalPreference";
 
 // Sora is set on the wordmark itself rather than taken from the theme, so the
 // lockup stays the same whichever theme is picked.
@@ -48,10 +46,6 @@ export interface BrandLockupProps {
  * Combines the ChoreoLabsMark with the "One" wordmark in Sora typography.
  */
 export default function BrandLockup({ titleId }: BrandLockupProps): JSX.Element {
-  // A Santa hat on the mark in December, under the same switches as the snow.
-  const seasonalOn = useSeasonalOn();
-  const showHat = seasonalOn && seasonalAvailable();
-
   return (
     <Header.BrandTitle
       sx={{
@@ -63,37 +57,14 @@ export default function BrandLockup({ titleId }: BrandLockupProps): JSX.Element 
         lineHeight: 0,
       }}
     >
-      {/* The wrapper takes the mark's place in the line (an inline-block with
-          no text sits on its bottom edge, as the bare svg did), so the hat can
-          be positioned against the mark without moving it. */}
       <Box
-        component="span"
+        component={ChoreoLabsMark}
         sx={{
-          position: "relative",
-          display: "inline-block",
+          height: BRAND_MARK_PX,
           mr: BRAND_GAP_PX,
           verticalAlign: BRAND_MARK_ALIGN,
         }}
-      >
-        <Box component={ChoreoLabsMark} sx={{ display: "block", height: BRAND_MARK_PX }} />
-        {showHat && (
-          <Box
-            component={SantaHat}
-            data-testid="brand-santa-hat"
-            sx={{
-              position: "absolute",
-              // Brim over the top of the mark, tipped back a little so the
-              // tip flops out to the right of the "C".
-              top: -10,
-              left: -1,
-              width: 22,
-              transform: "rotate(-14deg)",
-              transformOrigin: "bottom left",
-              pointerEvents: "none",
-            }}
-          />
-        )}
-      </Box>
+      />
       {titleId ? (
         <Box component="span" id={titleId}>
           One

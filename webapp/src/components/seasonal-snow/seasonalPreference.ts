@@ -16,36 +16,35 @@
 
 import { useSyncExternalStore } from "react";
 import { seasonalEffectsEnabled } from "@config/seasonalConfig";
-import { isChristmasSeason } from "./christmasSeason";
+import { isSnowSeason } from "./snowSeason";
 
 /**
- * Each person's own on/off for the seasonal effects (the snow and the hat on
- * the One logo), on this browser. Namespaced like the app's other stored keys
- * (`one-wso2.theme`, `one-wso2.sidebar.collapsed`).
+ * Each person's own on/off for the snow, on this browser. Namespaced like the
+ * app's other stored keys (`one-wso2.theme`, `one-wso2.sidebar.collapsed`).
  *
- * Only "off" is stored: someone who never touched the switch sees the effects,
- * and clearing storage puts them back to that default.
+ * Only "off" is stored: someone who never touched the switch sees the snow, and
+ * clearing storage puts them back to that default.
  */
-export const SEASONAL_PREFERENCE_KEY = "one-wso2.seasonal-effects";
+export const SNOW_PREFERENCE_KEY = "one-wso2.seasonal-effects";
 
 const listeners = new Set<() => void>();
 
 /** Holds the choice when storage refuses it, so the switch still works until reload. */
 let memoryFallback: boolean | null = null;
 
-function readSeasonalOn(): boolean {
+function readSnowOn(): boolean {
   try {
-    return localStorage.getItem(SEASONAL_PREFERENCE_KEY) !== "off";
+    return localStorage.getItem(SNOW_PREFERENCE_KEY) !== "off";
   } catch {
     // Private browsing or blocked storage: fall back to the default.
     return true;
   }
 }
 
-export function setSeasonalOn(on: boolean): void {
+export function setSnowOn(on: boolean): void {
   try {
-    if (on) localStorage.removeItem(SEASONAL_PREFERENCE_KEY);
-    else localStorage.setItem(SEASONAL_PREFERENCE_KEY, "off");
+    if (on) localStorage.removeItem(SNOW_PREFERENCE_KEY);
+    else localStorage.setItem(SNOW_PREFERENCE_KEY, "off");
   } catch {
     // Storage unavailable: the choice still applies until the page reloads.
     memoryFallback = on;
@@ -54,14 +53,14 @@ export function setSeasonalOn(on: boolean): void {
 }
 
 function snapshot(): boolean {
-  return memoryFallback ?? readSeasonalOn();
+  return memoryFallback ?? readSnowOn();
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  // Another tab flipping the switch should change this one too.
+  // Another tab flipping the switch should stop the snow here too.
   const onStorage = (e: StorageEvent) => {
-    if (e.key === SEASONAL_PREFERENCE_KEY || e.key === null) listener();
+    if (e.key === SNOW_PREFERENCE_KEY || e.key === null) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -71,7 +70,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** This person's choice, kept in step across every switch and tab. */
-export function useSeasonalOn(): boolean {
+export function useSnowOn(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => true);
 }
 
@@ -80,20 +79,11 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Whether there are seasonal effects to show here at all, before anyone's own
- * choice: the deployment has switched them on and it is the season. The
- * switches are hidden when this is false — a switch that changes nothing is
- * just clutter.
+ * Whether snow can fall here at all, before anyone's own choice: the deployment
+ * has switched seasonal effects on, it is the season, and the person has not
+ * asked their OS for reduced motion. When this is false the switch is hidden
+ * too — a switch that changes nothing is just clutter.
  */
-export function seasonalAvailable(now: Date = new Date()): boolean {
-  return seasonalEffectsEnabled && isChristmasSeason(now);
-}
-
-/**
- * Whether snow may fall: the effects are available and the person has not asked
- * their OS for reduced motion. The hat on the logo doesn't move, so it only
- * needs {@link seasonalAvailable}.
- */
-export function snowCanFall(now: Date = new Date()): boolean {
-  return seasonalAvailable(now) && !prefersReducedMotion();
+export function snowAvailable(now: Date = new Date()): boolean {
+  return seasonalEffectsEnabled && isSnowSeason(now) && !prefersReducedMotion();
 }

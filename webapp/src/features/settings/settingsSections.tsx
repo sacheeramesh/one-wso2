@@ -18,8 +18,8 @@ import type { ReactNode } from "react";
 import { isPreviewEnabled } from "@config/previewFeatures";
 import { isAmplifyBackendConfigured } from "@config/apiConfig";
 import MyConnectionsSection from "@features/amplify/components/MyConnectionsSection";
-import SeasonalSettingsSection from "@components/seasonal/SeasonalSettingsSection";
-import { seasonalAvailable } from "@components/seasonal/seasonalPreference";
+import SnowSettingsSection from "@components/seasonal-snow/SnowSettingsSection";
+import { snowAvailable } from "@components/seasonal-snow/seasonalPreference";
 
 /** A block a feature adds to the Settings page. */
 export interface SettingsSection {
@@ -45,8 +45,8 @@ export const settingsSections: readonly SettingsSection[] = [
   {
     id: "seasonal-effects",
     title: "Seasonal effects",
-    isAvailable: () => seasonalAvailable(),
-    render: () => <SeasonalSettingsSection />,
+    isAvailable: () => snowAvailable(),
+    render: () => <SnowSettingsSection />,
   },
 ];
 

@@ -15,15 +15,15 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { isChristmasSeason } from "./christmasSeason";
+import { isSnowSeason } from "./snowSeason";
 
-describe("isChristmasSeason", () => {
+describe("isSnowSeason", () => {
   it.each([
     ["1 December", new Date(2026, 11, 1, 0, 0)],
     ["Christmas Day", new Date(2026, 11, 25, 12, 0)],
     ["the last minute of 31 December", new Date(2026, 11, 31, 23, 59)],
-  ])("is the season on %s", (_, date) => {
-    expect(isChristmasSeason(date)).toBe(true);
+  ])("snows on %s", (_, date) => {
+    expect(isSnowSeason(date)).toBe(true);
   });
 
   it.each([
@@ -31,7 +31,7 @@ describe("isChristmasSeason", () => {
     ["the first minute of 1 January", new Date(2027, 0, 1, 0, 0)],
     ["2 January", new Date(2027, 0, 2, 0, 0)],
     ["midsummer", new Date(2026, 6, 15)],
-  ])("is not the season on %s", (_, date) => {
-    expect(isChristmasSeason(date)).toBe(false);
+  ])("does not snow on %s", (_, date) => {
+    expect(isSnowSeason(date)).toBe(false);
   });
 });
