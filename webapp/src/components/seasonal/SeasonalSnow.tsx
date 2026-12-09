@@ -16,7 +16,7 @@
 
 import { useEffect, useRef, type JSX } from "react";
 import { useColorScheme } from "@wso2/oxygen-ui";
-import { snowAvailable, useSnowOn } from "./seasonalPreference";
+import { snowCanFall, useSeasonalOn } from "./seasonalPreference";
 
 interface Flake {
   x: number;
@@ -88,7 +88,7 @@ function drawCrystal(ctx: CanvasRenderingContext2D, x: number, y: number, f: Fla
  * a click and a button. It renders nothing unless the deployment has switched
  * seasonal effects on (`ONE_WSO2_SEASONAL_EFFECTS`), nothing outside the season,
  * nothing for anyone who has asked their OS for reduced motion, and nothing for
- * anyone who has switched the snow off themselves.
+ * anyone who has switched the seasonal effects off themselves.
  *
  * Sits above the top bar (1100) and side rail (1200) but below MUI dialogs and
  * menus (1300+), so snow never falls across a form someone is filling in.
@@ -97,8 +97,8 @@ export default function SeasonalSnow(): JSX.Element | null {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { mode, systemMode } = useColorScheme();
   const dark = (mode === "system" ? systemMode : mode) === "dark";
-  const snowOn = useSnowOn();
-  const active = snowAvailable() && snowOn;
+  const seasonalOn = useSeasonalOn();
+  const active = snowCanFall() && seasonalOn;
 
   useEffect(() => {
     if (!active) return;

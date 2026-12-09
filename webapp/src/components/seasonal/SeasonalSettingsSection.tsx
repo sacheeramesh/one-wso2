@@ -16,19 +16,20 @@
 
 import { FormControlLabel, Switch, Typography } from "@wso2/oxygen-ui";
 import type { JSX } from "react";
-import { setSnowOn, useSnowOn } from "./seasonalPreference";
+import { setSeasonalOn, useSeasonalOn } from "./seasonalPreference";
 
-/** The Settings page's switch for the snow. Listed only while snow can fall. */
-export default function SnowSettingsSection(): JSX.Element {
-  const on = useSnowOn();
+/** The Settings page's switch for the seasonal effects. Listed only while there are some. */
+export default function SeasonalSettingsSection(): JSX.Element {
+  const on = useSeasonalOn();
   return (
     <>
       <FormControlLabel
-        control={<Switch checked={on} onChange={(e) => setSnowOn(e.target.checked)} />}
-        label="Snow"
+        control={<Switch checked={on} onChange={(e) => setSeasonalOn(e.target.checked)} />}
+        label="Show seasonal effects"
       />
       <Typography variant="body2" color="text.secondary">
-        Light snow falls across One App until 31 December. Saved on this browser.
+        Snow across One App and a Santa hat on the One logo, until 31 December.
+        Saved on this browser.
       </Typography>
     </>
   );

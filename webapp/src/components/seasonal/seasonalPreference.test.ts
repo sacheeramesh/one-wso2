@@ -43,70 +43,87 @@ afterEach(() => {
   delete (window as unknown as { config?: unknown }).config;
 });
 
-describe("each person's snow switch", () => {
+describe("each person's seasonal-effects switch", () => {
   it("is on for someone who never touched it", async () => {
-    const { useSnowOn } = await load();
-    const { result } = renderHook(() => useSnowOn());
+    const { useSeasonalOn } = await load();
+    const { result } = renderHook(() => useSeasonalOn());
     expect(result.current).toBe(true);
   });
 
   it("remembers off, and forgets it again when switched back on", async () => {
-    const { useSnowOn, setSnowOn, SNOW_PREFERENCE_KEY } = await load();
-    const { result } = renderHook(() => useSnowOn());
+    const { useSeasonalOn, setSeasonalOn, SEASONAL_PREFERENCE_KEY } = await load();
+    const { result } = renderHook(() => useSeasonalOn());
 
-    act(() => setSnowOn(false));
+    act(() => setSeasonalOn(false));
     expect(result.current).toBe(false);
-    expect(localStorage.getItem(SNOW_PREFERENCE_KEY)).toBe("off");
+    expect(localStorage.getItem(SEASONAL_PREFERENCE_KEY)).toBe("off");
 
-    act(() => setSnowOn(true));
+    act(() => setSeasonalOn(true));
     expect(result.current).toBe(true);
-    expect(localStorage.getItem(SNOW_PREFERENCE_KEY)).toBeNull();
+    expect(localStorage.getItem(SEASONAL_PREFERENCE_KEY)).toBeNull();
   });
 
   it("keeps every switch on the page in step", async () => {
-    const { useSnowOn, setSnowOn } = await load();
-    const menu = renderHook(() => useSnowOn());
-    const settings = renderHook(() => useSnowOn());
+    const { useSeasonalOn, setSeasonalOn } = await load();
+    const menu = renderHook(() => useSeasonalOn());
+    const settings = renderHook(() => useSeasonalOn());
 
-    act(() => setSnowOn(false));
+    act(() => setSeasonalOn(false));
     expect(menu.result.current).toBe(false);
     expect(settings.result.current).toBe(false);
   });
 
   it("still switches off for this visit when the browser refuses to save it", async () => {
-    const { useSnowOn, setSnowOn } = await load();
+    const { useSeasonalOn, setSeasonalOn } = await load();
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("QuotaExceededError");
     });
-    const { result } = renderHook(() => useSnowOn());
+    const { result } = renderHook(() => useSeasonalOn());
 
-    act(() => setSnowOn(false));
+    act(() => setSeasonalOn(false));
     expect(result.current).toBe(false);
   });
 });
 
-describe("snowAvailable", () => {
+describe("seasonalAvailable — whether the switches and the hat show", () => {
+  it("is true in December when the deployment has switched it on", async () => {
+    const { seasonalAvailable } = await load();
+    expect(seasonalAvailable(DECEMBER)).toBe(true);
+  });
+
+  it("is false outside December", async () => {
+    const { seasonalAvailable } = await load();
+    expect(seasonalAvailable(JANUARY)).toBe(false);
+  });
+
+  it("is false when the deployment has not switched it on", async () => {
+    const { seasonalAvailable } = await load({});
+    expect(seasonalAvailable(DECEMBER)).toBe(false);
+  });
+
+  it("stays true with reduced motion, because the hat does not move", async () => {
+    mockReducedMotion(true);
+    const { seasonalAvailable } = await load();
+    expect(seasonalAvailable(DECEMBER)).toBe(true);
+  });
+});
+
+describe("snowCanFall", () => {
   it("is true in December when the deployment has switched it on", async () => {
     mockReducedMotion(false);
-    const { snowAvailable } = await load();
-    expect(snowAvailable(DECEMBER)).toBe(true);
+    const { snowCanFall } = await load();
+    expect(snowCanFall(DECEMBER)).toBe(true);
   });
 
   it("is false outside December", async () => {
     mockReducedMotion(false);
-    const { snowAvailable } = await load();
-    expect(snowAvailable(JANUARY)).toBe(false);
-  });
-
-  it("is false when the deployment has not switched it on", async () => {
-    mockReducedMotion(false);
-    const { snowAvailable } = await load({});
-    expect(snowAvailable(DECEMBER)).toBe(false);
+    const { snowCanFall } = await load();
+    expect(snowCanFall(JANUARY)).toBe(false);
   });
 
   it("is false for someone who asked their OS for reduced motion", async () => {
     mockReducedMotion(true);
-    const { snowAvailable } = await load();
-    expect(snowAvailable(DECEMBER)).toBe(false);
+    const { snowCanFall } = await load();
+    expect(snowCanFall(DECEMBER)).toBe(false);
   });
 });

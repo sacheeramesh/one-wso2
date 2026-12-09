@@ -28,10 +28,10 @@ import { CheckIcon, PaletteIcon, Snowflake } from "@wso2/oxygen-ui-icons-react";
 import { useState, type JSX } from "react";
 import { useThemePreference } from "@context/theme/ThemePreferenceContext";
 import {
-  setSnowOn,
-  snowAvailable,
-  useSnowOn,
-} from "@components/seasonal-snow/seasonalPreference";
+  seasonalAvailable,
+  setSeasonalOn,
+  useSeasonalOn,
+} from "@components/seasonal/seasonalPreference";
 
 /**
  * Picks the active theme, and persists it (see ThemePreferenceProvider).
@@ -47,7 +47,7 @@ import {
  */
 export default function ThemeSelect(): JSX.Element {
   const { themeKey, setThemeKey, options } = useThemePreference();
-  const snowOn = useSnowOn();
+  const seasonalOn = useSeasonalOn();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const open = anchorEl !== null;
 
@@ -94,17 +94,19 @@ export default function ThemeSelect(): JSX.Element {
         ))}
         {/* Fragment children would be one child to MUI Menu's keyboard
             navigation, so the divider and row are listed separately. */}
-        {snowAvailable() && <Divider />}
-        {snowAvailable() && (
-          <MenuItem onClick={() => setSnowOn(!snowOn)}>
+        {seasonalAvailable() && <Divider />}
+        {seasonalAvailable() && (
+          <MenuItem onClick={() => setSeasonalOn(!seasonalOn)}>
             <ListItemIcon sx={{ minWidth: 28 }}>
               <Snowflake size={16} />
             </ListItemIcon>
-            <ListItemText slotProps={{ primary: { variant: "body2" } }}>Snow</ListItemText>
+            <ListItemText slotProps={{ primary: { variant: "body2" } }}>
+              Seasonal effects
+            </ListItemText>
             <Switch
-              checked={snowOn}
+              checked={seasonalOn}
               tabIndex={-1}
-              slotProps={{ input: { "aria-label": "Snow" } }}
+              slotProps={{ input: { "aria-label": "Seasonal effects" } }}
               sx={{ ml: 2, pointerEvents: "none" }}
             />
           </MenuItem>
