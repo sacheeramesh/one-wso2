@@ -76,10 +76,18 @@ function NewJoinersList() {
   const joiners = useNewJoiners();
   const [search, setSearch] = useState("");
   const [upcomingOnly, setUpcomingOnly] = useState(true);
-  // The page belongs to one search + filter: change either and the stored page
-  // no longer matches the view, so the list starts again from the first page.
+  // The page belongs to one search + filter. Any change to either starts again
+  // from the first page — even one back to a view seen before, so the stored
+  // page is reset on the change itself, not just left behind under an old key.
   const viewKey = `${upcomingOnly}|${search}`;
   const [paging, setPaging] = useState({ key: viewKey, page: 0 });
+  const changeView = (next: { search?: string; upcomingOnly?: boolean }) => {
+    const nextSearch = next.search ?? search;
+    const nextUpcoming = next.upcomingOnly ?? upcomingOnly;
+    setSearch(nextSearch);
+    setUpcomingOnly(nextUpcoming);
+    setPaging({ key: `${nextUpcoming}|${nextSearch}`, page: 0 });
+  };
 
   const all = joiners.data;
   const rows = useMemo(
@@ -103,7 +111,7 @@ function NewJoinersList() {
         <TextField
           size="small"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => changeView({ search: e.target.value })}
           placeholder="Search name, email or position"
           sx={{ flex: "1 1 240px", maxWidth: 340 }}
           slotProps={{
@@ -116,7 +124,7 @@ function NewJoinersList() {
               ),
               endAdornment: search ? (
                 <InputAdornment position="end">
-                  <IconButton size="small" aria-label="Clear search" onClick={() => setSearch("")}>
+                  <IconButton size="small" aria-label="Clear search" onClick={() => changeView({ search: "" })}>
                     <XIcon size={14} />
                   </IconButton>
                 </InputAdornment>
@@ -125,7 +133,7 @@ function NewJoinersList() {
           }}
         />
         <FormControlLabel
-          control={<Checkbox checked={upcomingOnly} onChange={(e) => setUpcomingOnly(e.target.checked)} />}
+          control={<Checkbox checked={upcomingOnly} onChange={(e) => changeView({ upcomingOnly: e.target.checked })} />}
           label="Upcoming starts only"
         />
       </Box>

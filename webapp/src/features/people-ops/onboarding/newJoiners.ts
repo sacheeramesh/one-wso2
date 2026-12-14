@@ -27,8 +27,22 @@ export function newJoinerName(joiner: NewJoiner): string {
 }
 
 /**
+ * Text as search compares it: accents dropped (so "jose" finds "José", in
+ * either Unicode form), runs of spaces collapsed, ends trimmed, lower case.
+ * The ATS's own search ignores accents and repeated spaces the same way.
+ */
+function searchFold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase();
+}
+
+/**
  * The rows to show, in order. Search matches name, personal email and
- * position, ignoring case and surrounding spaces. "Upcoming starts only" keeps
+ * position, ignoring case, accents and extra spaces. "Upcoming starts only" keeps
  * starts from `today` on (both are yyyy-MM-dd, so they compare as strings) and
  * drops rows with no start date. Sorted by start date — soonest first while
  * upcoming only, latest first otherwise — with no start date last and ties by
@@ -38,11 +52,11 @@ export function visibleNewJoiners(
   rows: NewJoiner[],
   view: { search: string; upcomingOnly: boolean; today: string },
 ): NewJoiner[] {
-  const needle = view.search.trim().toLocaleLowerCase();
+  const needle = searchFold(view.search);
   const matches = (joiner: NewJoiner) =>
     needle === "" ||
     [newJoinerName(joiner), joiner.personalEmail, joiner.position].some((text) =>
-      text.toLocaleLowerCase().includes(needle),
+      searchFold(text).includes(needle),
     );
   const upcoming = (joiner: NewJoiner) => joiner.startDate !== null && joiner.startDate >= view.today;
   const direction = view.upcomingOnly ? 1 : -1;

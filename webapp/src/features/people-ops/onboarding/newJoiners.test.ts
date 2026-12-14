@@ -92,6 +92,27 @@ describe("visibleNewJoiners", () => {
     expect(count("JOSÉ")).toBe(1);
   });
 
+  it("matches a search typed without accents", () => {
+    // HR often types names without accents; the ATS's own search (a *_ci
+    // collation) ignores them too. Decomposed (NFD) names must match as well.
+    const rows = [
+      joiner({ offerId: 1, firstName: "José" }),
+      joiner({ offerId: 2, firstName: "Joa\u0303o" }), // João, decomposed
+    ];
+    const ids = (search: string) =>
+      visibleNewJoiners(rows, { search, upcomingOnly: false, today }).map((r) => r.offerId);
+    expect(ids("jose")).toEqual([1]);
+    expect(ids("joao")).toEqual([2]);
+    expect(ids("João")).toEqual([2]);
+  });
+
+  it("matches across repeated spaces in a name or a search", () => {
+    const rows = [joiner({ firstName: "Mary  Ann" })];
+    const count = (search: string) => visibleNewJoiners(rows, { search, upcomingOnly: false, today }).length;
+    expect(count("mary ann doe")).toBe(1);
+    expect(count("mary   ann")).toBe(1);
+  });
+
   it("returns everything for an empty or blank search", () => {
     expect(visibleNewJoiners([joiner({})], { search: "   ", upcomingOnly: false, today })).toHaveLength(1);
   });

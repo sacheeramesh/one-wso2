@@ -136,6 +136,22 @@ describe("NewJoinersPage", () => {
     expect(screen.getByText(/No new joiners match your search\./)).toBeInTheDocument();
   });
 
+  it("goes back to the first page when the filter is turned off and on again", async () => {
+    // The spec: changing the search or the filter goes back to the first page,
+    // even when the change returns to a view seen before.
+    state.data = Array.from({ length: 60 }, (_, i) =>
+      joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}`, startDate: "2027-01-05" }),
+    );
+    render(<NewJoinersPage />);
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
+    const upcoming = screen.getByRole("checkbox", { name: "Upcoming starts only" });
+    await userEvent.click(upcoming);
+    await userEvent.click(upcoming);
+    expect(screen.getByText("Person00 Doe")).toBeInTheDocument();
+    expect(screen.queryByText("Person25 Doe")).not.toBeInTheDocument();
+  });
+
   it("goes back to the first page when the search changes", async () => {
     // 60 rows: a search that keeps all 60 still has a page 2, so only a reset shows Person00.
     state.data = Array.from({ length: 60 }, (_, i) =>
