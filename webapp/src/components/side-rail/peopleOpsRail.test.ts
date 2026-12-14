@@ -87,6 +87,7 @@ describe.each([
   // Onboarding is admin-only too, as the People App's backend has it.
   ["Onboarding → Single", "people-onboarding-single"],
   ["Onboarding → Bulk", "people-onboarding-bulk"],
+  ["Onboarding → New Joiners", "people-onboarding-new-joiners"],
 ])("%s", (_screen, id) => {
 
   it("is shown to admins", () => {

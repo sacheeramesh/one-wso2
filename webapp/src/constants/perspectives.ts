@@ -395,7 +395,9 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
     requires: ["admin", "employeeView", "resignation"],
   },
   // Adding employees, as the People App does: one at a time through its
-  // wizard, or many from a CSV. Admin only, as the backend has it.
+  // wizard, or many from a CSV — and New Joiners, everyone who accepted an
+  // ATS offer, read from the ATS by the People App backend. Admin only, as
+  // the backend has it.
   {
     id: "people-onboarding",
     label: "Onboarding",
@@ -412,6 +414,12 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
         id: "people-onboarding-bulk",
         label: "Bulk",
         path: "/people-ops/onboarding/bulk",
+        requires: ["admin"],
+      },
+      {
+        id: "people-onboarding-new-joiners",
+        label: "New Joiners",
+        path: "/people-ops/onboarding/new-joiners",
         requires: ["admin"],
       },
     ],
