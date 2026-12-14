@@ -410,3 +410,22 @@ export interface EmployeeBasicInfo {
 // The genders the backend stores — people-app's EmployeeGenders, and the
 // personal_info column's default 'Not Specified'. "Other" is not one of them.
 export const EMPLOYEE_GENDERS = ["Male", "Female", "Not Specified"] as const;
+
+// A row of GET /new-joiners: a candidate whose latest ATS offer is accepted,
+// read from the ATS database by the People App backend. Dates are yyyy-MM-dd.
+// Country is the ATS's own code (for example "LK"), shown as stored. The
+// backend sends "" for a missing name, email, position or type, and null for
+// a missing country, location or start date.
+export interface NewJoiner {
+  offerId: number;
+  firstName: string;
+  lastName: string;
+  personalEmail: string;
+  position: string;
+  offerType: string;
+  offerCountry: string | null;
+  offerLocation: string | null;
+  startDate: string | null;
+  // The offer's last update: the ATS never changes an offer once accepted.
+  acceptedOn: string;
+}

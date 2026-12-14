@@ -86,6 +86,8 @@ export const peopleServiceUrls = {
   employees: `${peopleBackendUrl}/employees`,
   // POST multipart (part "file"): create every employee in a CSV, or none.
   employeesBulk: `${peopleBackendUrl}/employees/bulk`,
+  // GET: everyone whose latest ATS offer is accepted — New Joiners.
+  newJoiners: `${peopleBackendUrl}/new-joiners`,
   // POST {nicOrPassport}: who the NIC/Passport belongs to, if anyone — a
   // body rather than a query string, so it stays out of URLs and logs.
   returningEmployee: `${peopleBackendUrl}/employees/returning-employee`,
