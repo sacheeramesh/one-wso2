@@ -24,6 +24,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@api/http";
 import type { NewJoiner } from "../api/peopleOpsTypes";
+import type { StartRange } from "../onboarding/newJoiners";
 
 const state = vi.hoisted(() => ({
   data: [] as unknown[] | undefined,
@@ -164,11 +165,16 @@ describe("NewJoinersPage", () => {
   });
 
   it("never asks for a year still being typed", async () => {
+    // Typing 2026 passes through year 2 first. That must load nothing (localIsoDate
+    // would write it "2-11-…", unpadded), and the page should say what's missing.
     render(<NewJoinersPage />);
     await clearDate("Start date from");
     await typeDate("Start date from", "11142");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(state.ranges).not.toContainEqual(expect.objectContaining({ from: expect.stringMatching(/^0/) }));
+    await waitFor(() => expect(lastRange()).toBeNull());
+    expect(screen.getByText(BAD_DATES)).toBeInTheDocument();
+    for (const range of state.ranges as (StartRange | null)[]) {
+      expect(range === null || range.from === null || /^\d{4}-\d{2}-\d{2}$/.test(range.from)).toBe(true);
+    }
   });
 
   it("asks for everyone, and says nobody has accepted yet, when both dates are cleared", async () => {
