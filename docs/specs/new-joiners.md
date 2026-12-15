@@ -99,7 +99,8 @@ on the rows loaded.
     "To" is empty, meaning no end. That covers everyone who started in the last month or starts
     later.
   - An empty date means no limit on that side. With both empty, the page loads everyone. That's how
-    People Ops find someone who started long ago.
+    People Ops find someone who started long ago. Each picker has a Clear (×) button
+    (`field: { clearable: true }`), so a date can be emptied with the mouse.
   - A date counts only once it is complete and between 1900-01-01 and 2099-12-31, the pickers' own
     default limits. So a half-typed date, or a year still being typed, such as 0002, never loads
     anything.

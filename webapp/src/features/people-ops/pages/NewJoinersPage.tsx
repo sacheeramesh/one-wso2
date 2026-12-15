@@ -79,6 +79,10 @@ const WIDEN = "Widen the start dates to see more.";
 // send a request per keystroke.
 const DATE_SETTLE_MS = 300;
 
+// Each date field gets a Clear (×) button: an empty date means no limit, and
+// emptying both is how People Ops reach someone who started long ago.
+const PICKER_SLOTS = { field: { clearable: true }, textField: { size: "small" } } as const;
+
 const orDash = (value: string | null) => (value && value.trim() ? value : "—");
 const dateKey = (date: Date | null) => (date === null ? "" : String(date.getTime()));
 
@@ -158,14 +162,14 @@ function NewJoinersList() {
           label="Start date from"
           value={from}
           onChange={(date: Date | null) => changeView({ from: date })}
-          slotProps={{ textField: { size: "small" } }}
+          slotProps={PICKER_SLOTS}
         />
         <DatePicker
           label="Start date to"
           value={to}
           minDate={from && !Number.isNaN(from.getTime()) ? from : undefined}
           onChange={(date: Date | null) => changeView({ to: date })}
-          slotProps={{ textField: { size: "small" } }}
+          slotProps={PICKER_SLOTS}
         />
         {!isDefaultStartRange(from, to) && (
           <Button

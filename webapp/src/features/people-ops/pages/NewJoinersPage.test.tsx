@@ -178,6 +178,15 @@ describe("NewJoinersPage", () => {
     expect(screen.getByText("No one has accepted an offer yet.")).toBeInTheDocument();
   });
 
+  it("empties a start date with its Clear button, and asks for everyone once both are empty", async () => {
+    // The spec's route to the whole history must work with the mouse, not only Ctrl+A, Backspace.
+    render(<NewJoinersPage />);
+    const from = field("Start date from").closest(".MuiFormControl-root") as HTMLElement;
+    await userEvent.click(within(from).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(lastRange()).toEqual({ from: null, to: null }));
+    expect(screen.getByText("No one has accepted an offer yet.")).toBeInTheDocument();
+  });
+
   it("loads nothing, and says why, while to is before from", async () => {
     render(<NewJoinersPage />);
     await typeDate("Start date to", "11012026");
