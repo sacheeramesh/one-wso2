@@ -17,9 +17,21 @@
 // Which new joiners the page lists, and in what order: the rules the spec
 // (docs/specs/new-joiners.md) sets for search, "Upcoming starts only" and sort.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { NewJoiner } from "../api/peopleOpsTypes";
-import { visibleNewJoiners } from "./newJoiners";
+import {
+  defaultStartFrom,
+  isDefaultStartRange,
+  newJoinersQueryString,
+  startRangeFor,
+  visibleNewJoiners,
+} from "./newJoiners";
+
+// "30 days ago" is pinned; turning a picked date into yyyy-MM-dd stays real.
+vi.mock("@utils/localDate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@utils/localDate")>()),
+  localIsoDateOffset: () => "2026-11-14",
+}));
 
 const today = "2026-12-14";
 
@@ -121,5 +133,60 @@ describe("visibleNewJoiners", () => {
     const rows = [joiner({ offerId: 1, firstName: "Zoe" }), joiner({ offerId: 2, firstName: "Amal" })];
     visibleNewJoiners(rows, { search: "", upcomingOnly: true, today });
     expect(rows.map((r) => r.offerId)).toEqual([1, 2]);
+  });
+});
+
+describe("startRangeFor", () => {
+  it("reads each picked date as the viewer's calendar day", () => {
+    // 17:00 in the suite's Los Angeles zone is already the next day in UTC.
+    expect(startRangeFor(new Date(2026, 10, 14, 17), new Date(2027, 0, 31, 17))).toEqual({
+      from: "2026-11-14",
+      to: "2027-01-31",
+    });
+  });
+  it("leaves an empty side open", () => {
+    expect(startRangeFor(null, null)).toEqual({ from: null, to: null });
+    expect(startRangeFor(new Date(2026, 10, 14), null)).toEqual({ from: "2026-11-14", to: null });
+    expect(startRangeFor(null, new Date(2027, 0, 31))).toEqual({ from: null, to: "2027-01-31" });
+  });
+  it("allows the same day on both sides", () => {
+    expect(startRangeFor(new Date(2026, 11, 1), new Date(2026, 11, 1))).toEqual({ from: "2026-12-01", to: "2026-12-01" });
+  });
+  it("loads nothing while to is before from", () => {
+    expect(startRangeFor(new Date(2026, 11, 1), new Date(2026, 10, 30))).toBeNull();
+  });
+  it("loads nothing while a date is half typed", () => {
+    expect(startRangeFor(new Date(Number.NaN), null)).toBeNull();
+    expect(startRangeFor(null, new Date(Number.NaN))).toBeNull();
+  });
+  it("loads nothing while a year is still being typed", () => {
+    const yearTwo = new Date(2026, 10, 14);
+    yearTwo.setFullYear(2);
+    expect(startRangeFor(yearTwo, null)).toBeNull();
+    expect(startRangeFor(null, new Date(2100, 0, 1))).toBeNull();
+    expect(startRangeFor(new Date(1900, 0, 1), new Date(2099, 11, 31))).toEqual({ from: "1900-01-01", to: "2099-12-31" });
+  });
+});
+
+describe("newJoinersQueryString", () => {
+  it("sends only the dates given", () => {
+    expect(newJoinersQueryString({ from: null, to: null })).toBe("");
+    expect(newJoinersQueryString({ from: "2026-11-14", to: null })).toBe("?startFrom=2026-11-14");
+    expect(newJoinersQueryString({ from: null, to: "2027-01-31" })).toBe("?startTo=2027-01-31");
+    expect(newJoinersQueryString({ from: "2026-11-14", to: "2027-01-31" })).toBe("?startFrom=2026-11-14&startTo=2027-01-31");
+  });
+});
+
+describe("the on-load dates", () => {
+  it("open 30 days back, at the start of that day", () => {
+    const from = defaultStartFrom();
+    expect([from.getFullYear(), from.getMonth(), from.getDate(), from.getHours()]).toEqual([2026, 10, 14, 0]);
+  });
+  it("are told apart from any other dates", () => {
+    expect(isDefaultStartRange(new Date(2026, 10, 14), null)).toBe(true);
+    expect(isDefaultStartRange(new Date(2026, 10, 14), new Date(2027, 0, 31))).toBe(false);
+    expect(isDefaultStartRange(new Date(2026, 10, 13), null)).toBe(false);
+    expect(isDefaultStartRange(null, null)).toBe(false);
+    expect(isDefaultStartRange(new Date(Number.NaN), null)).toBe(false);
   });
 });

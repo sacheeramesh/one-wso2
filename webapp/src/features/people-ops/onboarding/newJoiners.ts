@@ -14,13 +14,68 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Which new joiners the New Joiners page lists, and in what order. The whole
-// list arrives in one request (it grows by one row per hire), so search,
-// "Upcoming starts only" and sorting all happen here, in the browser.
+// Which new joiners the New Joiners page lists, and in what order. Only the
+// rows for the chosen start dates arrive (the backend filters the dates, so the
+// page never downloads the whole history); search and sorting happen here, in
+// the browser, on the rows that came.
 
+import { localIsoDate, localIsoDateOffset } from "@utils/localDate";
 import type { NewJoiner } from "../api/peopleOpsTypes";
 
 export const NEW_JOINERS_PAGE_SIZE = 25;
+
+/** Start dates to load, yyyy-MM-dd and inclusive. `null` means no limit on that side. */
+export type StartRange = { from: string | null; to: string | null };
+
+/** How many days back "Start date from" begins when the page opens. */
+export const NEW_JOINERS_DAYS_BACK = 30;
+
+// The pickers' own default limits. A year still being typed passes through
+// 0002, 0020 and 0202 on its way to 2026; outside these it isn't a date yet.
+// Compared as numbers: localIsoDate doesn't pad a short year ("2-11-14").
+const EARLIEST_YEAR = 1900;
+const LATEST_YEAR = 2099;
+
+/** "Start date from" when the page opens: local midnight, NEW_JOINERS_DAYS_BACK days before today. */
+export function defaultStartFrom(): Date {
+  const [year, month, day] = localIsoDateOffset(-NEW_JOINERS_DAYS_BACK).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+const isRealDate = (date: Date) => !Number.isNaN(date.getTime());
+
+/** Whether the pickers hold the on-load dates: "from" on defaultStartFrom()'s day, "to" empty. */
+export function isDefaultStartRange(from: Date | null, to: Date | null): boolean {
+  return from !== null && isRealDate(from) && localIsoDate(from) === localIsoDate(defaultStartFrom()) && to === null;
+}
+
+/**
+ * The start dates to load, read as the viewer's calendar days, or `null` while
+ * there is nothing to load: either date half typed, outside the pickers'
+ * 1900–2099, or "to" before "from".
+ */
+export function startRangeFor(from: Date | null, to: Date | null): StartRange | null {
+  const day = (date: Date | null): string | null | undefined => {
+    if (date === null) return null;
+    if (!isRealDate(date)) return undefined;
+    const year = date.getFullYear();
+    return year >= EARLIEST_YEAR && year <= LATEST_YEAR ? localIsoDate(date) : undefined;
+  };
+  const fromDay = day(from);
+  const toDay = day(to);
+  if (fromDay === undefined || toDay === undefined) return null;
+  if (fromDay !== null && toDay !== null && toDay < fromDay) return null;
+  return { from: fromDay, to: toDay };
+}
+
+/** The query string GET new-joiners takes for a range: only the dates given, from first. */
+export function newJoinersQueryString(range: StartRange): string {
+  const params = new URLSearchParams();
+  if (range.from !== null) params.set("startFrom", range.from);
+  if (range.to !== null) params.set("startTo", range.to);
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
 
 export function newJoinerName(joiner: NewJoiner): string {
   return `${joiner.firstName} ${joiner.lastName}`.trim();
