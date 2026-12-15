@@ -16,10 +16,11 @@
 
 import { useMemo, useState } from "react";
 import {
+  AdapterDateFns,
   Box,
-  Checkbox,
+  Button,
   CircularProgress,
-  FormControlLabel,
+  DatePickers,
   IconButton,
   InputAdornment,
   Stack,
@@ -35,19 +36,30 @@ import {
 } from "@wso2/oxygen-ui";
 import { InboxIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { localIsoDate } from "@utils/localDate";
+import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import { lastRealPage } from "../components/paging";
 import { useNewJoiners } from "../api/useNewJoiners";
-import { NEW_JOINERS_PAGE_SIZE, newJoinerName, visibleNewJoiners } from "../onboarding/newJoiners";
+import {
+  NEW_JOINERS_PAGE_SIZE,
+  defaultStartFrom,
+  isDefaultStartRange,
+  newJoinerName,
+  startRangeFor,
+  visibleNewJoiners,
+} from "../onboarding/newJoiners";
 
 // New Joiners: everyone whose latest ATS offer is accepted, so People Ops can
 // start onboarding them (docs/specs/new-joiners.md). Read only for now; the
 // onboarding documents email builds on this list later. Admin only, as the
 // People App backend has it.
 //
-// The whole list arrives in one request, so search, "Upcoming starts only",
-// sorting and paging happen in the browser (onboarding/newJoiners.ts).
+// Only the new joiners whose start date falls in the picked range are loaded:
+// the backend filters the dates, so the page never downloads the whole history.
+// It opens on the last 30 days and later. Search, sorting and paging happen in
+// the browser, on the rows loaded (onboarding/newJoiners.ts).
+
+const { DatePicker, LocalizationProvider } = DatePickers;
 
 const COLUMNS = [
   "Candidate",
@@ -60,40 +72,50 @@ const COLUMNS = [
   "Accepted on",
 ] as const;
 
-const SHOW_PAST = "Turn off “Upcoming starts only” to see past starts.";
+const BAD_DATES = "Enter full dates, with “to” on or after “from”.";
+const WIDEN = "Widen the start dates to see more.";
+
+// A change to a date waits this long before loading, so typing one doesn't
+// send a request per keystroke.
+const DATE_SETTLE_MS = 300;
 
 const orDash = (value: string | null) => (value && value.trim() ? value : "—");
+const dateKey = (date: Date | null) => (date === null ? "" : String(date.getTime()));
 
 export default function NewJoinersPage() {
   return (
     <PeopleOpsShell access="admin" title="New Joiners" subtitle="Everyone who has accepted an offer in the ATS.">
-      <NewJoinersList />
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        <NewJoinersList />
+      </LocalizationProvider>
     </PeopleOpsShell>
   );
 }
 
 function NewJoinersList() {
-  const joiners = useNewJoiners();
   const [search, setSearch] = useState("");
-  const [upcomingOnly, setUpcomingOnly] = useState(true);
-  // The page belongs to one search + filter. Any change to either starts again
+  const [from, setFrom] = useState<Date | null>(defaultStartFrom);
+  const [to, setTo] = useState<Date | null>(null);
+  const range = startRangeFor(useDebouncedValue(from, DATE_SETTLE_MS), useDebouncedValue(to, DATE_SETTLE_MS));
+  const joiners = useNewJoiners(range);
+
+  // The page belongs to one set of dates + search. Any change starts again
   // from the first page — even one back to a view seen before, so the stored
   // page is reset on the change itself, not just left behind under an old key.
-  const viewKey = `${upcomingOnly}|${search}`;
+  const viewKey = `${dateKey(from)}|${dateKey(to)}|${search}`;
   const [paging, setPaging] = useState({ key: viewKey, page: 0 });
-  const changeView = (next: { search?: string; upcomingOnly?: boolean }) => {
+  const changeView = (next: { search?: string; from?: Date | null; to?: Date | null }) => {
     const nextSearch = next.search ?? search;
-    const nextUpcoming = next.upcomingOnly ?? upcomingOnly;
+    const nextFrom = next.from !== undefined ? next.from : from;
+    const nextTo = next.to !== undefined ? next.to : to;
     setSearch(nextSearch);
-    setUpcomingOnly(nextUpcoming);
-    setPaging({ key: `${nextUpcoming}|${nextSearch}`, page: 0 });
+    setFrom(nextFrom);
+    setTo(nextTo);
+    setPaging({ key: `${dateKey(nextFrom)}|${dateKey(nextTo)}|${nextSearch}`, page: 0 });
   };
 
   const all = joiners.data;
-  const rows = useMemo(
-    () => visibleNewJoiners(all ?? [], { search, upcomingOnly, today: localIsoDate() }),
-    [all, search, upcomingOnly],
-  );
+  const rows = useMemo(() => visibleNewJoiners(all ?? [], { search }), [all, search]);
   const page = lastRealPage(paging.key === viewKey ? paging.page : 0, rows.length, NEW_JOINERS_PAGE_SIZE);
   const pageRows = rows.slice(page * NEW_JOINERS_PAGE_SIZE, (page + 1) * NEW_JOINERS_PAGE_SIZE);
 
@@ -107,7 +129,7 @@ function NewJoinersList() {
 
   return (
     <Box>
-      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 1.5 }}>
+      <Box sx={{ display: "flex", alignItems: "flex-start", flexWrap: "wrap", gap: 1.5, mb: 1.5 }}>
         <TextField
           size="small"
           value={search}
@@ -132,13 +154,33 @@ function NewJoinersList() {
             },
           }}
         />
-        <FormControlLabel
-          control={<Checkbox checked={upcomingOnly} onChange={(e) => changeView({ upcomingOnly: e.target.checked })} />}
-          label="Upcoming starts only"
+        <DatePicker
+          label="Start date from"
+          value={from}
+          onChange={(date: Date | null) => changeView({ from: date })}
+          slotProps={{ textField: { size: "small" } }}
         />
+        <DatePicker
+          label="Start date to"
+          value={to}
+          minDate={from && !Number.isNaN(from.getTime()) ? from : undefined}
+          onChange={(date: Date | null) => changeView({ to: date })}
+          slotProps={{ textField: { size: "small" } }}
+        />
+        {!isDefaultStartRange(from, to) && (
+          <Button
+            size="small"
+            onClick={() => changeView({ from: defaultStartFrom(), to: null, search: "" })}
+            sx={{ mt: 0.5 }}
+          >
+            Reset
+          </Button>
+        )}
       </Box>
 
-      {joiners.isPending ? (
+      {range === null ? (
+        <Notice message={BAD_DATES} />
+      ) : joiners.isPending ? (
         <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", py: 2 }}>
           <CircularProgress size={16} aria-label="Loading new joiners" />
           <Typography variant="body2" color="text.secondary">
@@ -162,7 +204,10 @@ function NewJoinersList() {
                 {rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={COLUMNS.length} sx={{ borderBottom: 0 }}>
-                      <EmptyState hasAny={(all?.length ?? 0) > 0} searching={search.trim() !== ""} upcomingOnly={upcomingOnly} />
+                      <EmptyState
+                        loadedAny={(all?.length ?? 0) > 0}
+                        datesSet={range.from !== null || range.to !== null}
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -202,20 +247,16 @@ function NewJoinersList() {
   );
 }
 
-// "Nobody yet" and "your search or filter hid everyone" need different fixes,
-// so they read differently.
-function EmptyState({
-  hasAny,
-  searching,
-  upcomingOnly,
-}: {
-  hasAny: boolean;
-  searching: boolean;
-  upcomingOnly: boolean;
-}) {
-  const message = !hasAny
+// "Nobody yet", "nobody in these dates" and "your search hid everyone" need
+// different fixes, so they read differently.
+function EmptyState({ loadedAny, datesSet }: { loadedAny: boolean; datesSet: boolean }) {
+  const message = !loadedAny && !datesSet
     ? "No one has accepted an offer yet."
-    : `${searching ? "No new joiners match your search." : "No upcoming starts."}${upcomingOnly ? ` ${SHOW_PAST}` : ""}`;
+    : `${loadedAny ? "No new joiners match your search." : "No new joiners start in these dates."}${datesSet ? ` ${WIDEN}` : ""}`;
+  return <Notice message={message} />;
+}
+
+function Notice({ message }: { message: string }) {
   return (
     <Box
       sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, py: 5, color: "text.disabled" }}

@@ -14,9 +14,11 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Everyone whose latest ATS offer is accepted — the New Joiners page. The
-// People App backend reads them from the ATS database and serves them to
-// admins only; anyone else gets a 403, which is not retried.
+// Everyone whose latest ATS offer is accepted and whose start date falls in a
+// range — the New Joiners page. The People App backend reads them from the ATS
+// database, filters the dates, and serves them to admins only; anyone else gets
+// a 403, which is not retried. With no usable range (a date half typed, or "to"
+// before "from") nothing is requested.
 
 import { useQuery } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
@@ -25,21 +27,26 @@ import { httpRetry } from "@api/errors";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { peopleBackendUrl, peopleServiceUrls } from "@config/apiConfig";
+import { newJoinersQueryString, type StartRange } from "../onboarding/newJoiners";
 import type { NewJoiner } from "./peopleOpsTypes";
 
 export const NEW_JOINERS_KEY = ["people-ops", "new-joiners"] as const;
 
-export function useNewJoiners() {
+export function useNewJoiners(range: StartRange | null) {
   const { isSignedIn } = useAsgardeo();
   const getAccessToken = useAccessToken();
   const { state: subState, retry: retryIdentity } = useAsgardeoSub();
   const userSub = subState.status === "ready" ? subState.sub : undefined;
 
   const query = useQuery<NewJoiner[]>({
-    queryKey: [...NEW_JOINERS_KEY, userSub],
-    enabled: isSignedIn && Boolean(peopleBackendUrl) && Boolean(userSub),
-    queryFn: async () =>
-      (await authedGet<NewJoiner[]>(peopleServiceUrls.newJoiners, await getAccessToken())) ?? [],
+    queryKey: [...NEW_JOINERS_KEY, userSub, range?.from ?? null, range?.to ?? null],
+    enabled: isSignedIn && Boolean(peopleBackendUrl) && Boolean(userSub) && range !== null,
+    queryFn: async () => {
+      // Disabled while range is null, so this never runs without one.
+      if (range === null) return [];
+      const url = peopleServiceUrls.newJoiners + newJoinersQueryString(range);
+      return (await authedGet<NewJoiner[]>(url, await getAccessToken())) ?? [];
+    },
     staleTime: 60 * 1000,
     retry: httpRetry,
   });

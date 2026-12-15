@@ -1,6 +1,7 @@
 # New Joiners — functional specification
 
-**Status:** draft, 2026-12-14. Not built.
+**Status:** built on `feat/new-joiners`, 2026-12-14. On 2026-12-15 a start-date range replaced
+"Upcoming starts only"; that change is being built.
 
 **Issue:** pending. The Feature and Tasks are not filed yet.
 
@@ -19,7 +20,7 @@ on this list and is not covered here.
 
 ## In and out of scope
 
-**In:** a read-only list of accepted offers, with search, an "upcoming starts" filter, sorting and
+**In:** a read-only list of accepted offers for a range of start dates, with search, sorting and
 paging.
 
 **Out, for later steps:**
@@ -58,7 +59,7 @@ away from `HIRED` drops off the list.
 New Joiners
 Everyone who has accepted an offer in the ATS.
 
-[Search name, email or position]                        [✓] Upcoming starts only
+[Search name, email or position]   Start date from [11/14/2026]  Start date to [ MM/DD/YYYY ]  [Reset]
 
 Candidate   Personal email     Position            Type      Country  Location  Start date  Accepted on
 Jane Doe    jane@example.com   Software Engineer   General   LK       Colombo   2027-01-05  2026-12-10
@@ -85,18 +86,36 @@ accepted offer gets: every `UPDATE hris_offer` in the ATS is limited to `DRAFT`,
 or `SENT` offers, so nothing changes an `ACCEPTED` row afterwards. Its `offer_updated_on` is
 therefore the moment it was accepted.
 
-### Search, filter, sort and paging
+### Start dates, search, sort and paging
 
-All of these happen in the browser, on the full list the endpoint returns.
+The page loads only the new joiners whose start date falls in a range, so it never downloads the
+whole history. The backend filters by date. Search, sort and paging then happen in the browser,
+on the rows loaded.
 
+- **Start dates:** two date pickers, **Start date from** and **Start date to**, both inclusive. They
+  use Oxygen UI's `DatePickers.DatePicker` with `AdapterDateFns`, as the Promotion archive tab
+  (`promotion/pages/PeopleHrArchiveTab.tsx`) does.
+  - **On load:** "from" is 30 days before today, where the viewer is (`localIsoDateOffset(-30)`).
+    "To" is empty, meaning no end. That covers everyone who started in the last month or starts
+    later.
+  - An empty date means no limit on that side. With both empty, the page loads everyone. That's how
+    People Ops find someone who started long ago.
+  - A date counts only once it is complete and between 1900-01-01 and 2099-12-31, the pickers' own
+    default limits. So a half-typed date, or a year still being typed, such as 0002, never loads
+    anything.
+  - While either date is incomplete, or "to" is before "from", nothing is loaded. In place of the
+    table the page shows "Enter full dates, with “to” on or after “from”." The "to" picker has
+    `minDate` set to "from", so it is marked in error too.
+  - A change loads after a 300 ms pause (`useDebouncedValue`), so typing a date doesn't send a
+    request for each keystroke.
+- **Reset:** a button, shown when the dates differ from the on-load ones. It puts both dates back and
+  clears the search.
 - **Search:** case-insensitive "contains" on the candidate's full name, personal email and position.
-- **Upcoming starts only:** on by default. Keeps rows whose start date is today or later, comparing
-  civil dates against today's date where the viewer is. A row with no start date is shown only when
-  the filter is off.
-- **Sort:** soonest start date first while "Upcoming starts only" is on. Latest start date first
-  while it's off, so recent joiners come before old ones. Ties are sorted by name.
+  It searches only the rows loaded for the dates.
+- **Sort:** earliest start date first, like a calendar. Ties are sorted by name. A row with no start
+  date comes last. Only a load with no dates can include such a row.
 - **Paging:** 25 rows a page, with `TablePagination`, as the client-side list in
-  `masterdata/OrgEntityTab.tsx` does. Changing the search or the filter goes back to the first
+  `masterdata/OrgEntityTab.tsx` does. Changing the dates or the search goes back to the first
   page. If the list shrinks under the current page, show the last page that has rows
   (`lastRealPage`).
 - Rows are not clickable in this version.
@@ -105,21 +124,35 @@ All of these happen in the browser, on the full list the endpoint returns.
 
 - **Loading:** a spinner named "Loading new joiners".
 - **Failed:** the server's message (`describeError`) with **Retry**. Never shown as an empty list.
-- **Nobody yet:** "No one has accepted an offer yet."
-- **Nothing matches:** shown when there are rows but the search or the filter hides them all.
-  - With a search: "No new joiners match your search."
-  - With no search, when "Upcoming starts only" hides everyone: "No upcoming starts."
-  - Either way, while "Upcoming starts only" is on, add: "Turn off “Upcoming starts only” to see
-    past starts."
+- **Dates not usable:** "Enter full dates, with “to” on or after “from”." Shown in place of the
+  table, with no spinner, while nothing can be loaded (see Start dates).
+- **Nobody yet:** "No one has accepted an offer yet." Only when both dates are empty and nothing
+  comes back.
+- **Nobody in these dates:** "No new joiners start in these dates."
+- **Nothing matches:** "No new joiners match your search." Shown when rows were loaded but the
+  search hides them all.
+- When either date is set, "Nobody in these dates" and "Nothing matches" add: "Widen the start
+  dates to see more."
 
 ## People App backend (people-ops-suite)
 
 ### Endpoint
 
-`GET new-joiners`, with no parameters.
+`GET new-joiners?startFrom=yyyy-MM-dd&startTo=yyyy-MM-dd`
 
-- **Admin only:** callers without `ADMIN_ROLE` get `403`, as on the onboarding endpoints.
-- **Response:** `200` with every listed row, sorted by start date (soonest first):
+- **Parameters:** both are optional and inclusive, and either can be left out.
+  - `startFrom` keeps rows with `offer_start_date >= startFrom`.
+  - `startTo` keeps rows with `offer_start_date <= startTo`.
+  - A row with no start date matches only when neither is given. With neither, every listed row
+    comes back.
+- **Admin only:** callers without `ADMIN_ROLE` get `403`, as on the onboarding endpoints. The admin
+  check runs before the parameters are checked.
+- **Bad parameters:** `400` with one of these messages:
+  - `{"message": "startFrom must be a date, yyyy-MM-dd"}`: not a real calendar date, including an
+    empty value
+  - `{"message": "startTo must be a date, yyyy-MM-dd"}`
+  - `{"message": "startFrom must be on or before startTo"}`
+- **Response:** `200` with the matching rows, sorted by start date (soonest first):
 
 ```json
 [
@@ -169,7 +202,10 @@ The DB owners create that user and confirm the server is reachable. This is a re
 
 ### The query
 
-A `sql:ParameterizedQuery`. The statuses are parameters, not string literals.
+A `sql:ParameterizedQuery`. The statuses and the dates are parameters, not string literals. Each
+date that is given adds its condition after the status conditions, with `sql:queryConcat`:
+`AND o.offer_start_date >= ?` for `startFrom` and `AND o.offer_start_date <= ?` for `startTo`.
+`offer_start_date` is a `DATE` column, so it compares directly with a `yyyy-MM-dd` value.
 
 ```sql
 SELECT o.offer_id AS offerId,
@@ -207,6 +243,13 @@ They check that the query:
 - keeps only `HIRED` applications and their latest offer
 - keeps only `ACCEPTED` offers
 - selects no compensation or offer letter column
+- adds a start-date condition only for each date given, with the date bound as a value
+
+`ats:startRangeError` checks the parameters, and its tests cover:
+- each date being a real calendar date
+- an empty value
+- "from" after "to"
+- the same day on both sides, which is allowed
 
 ## One WSO2 changes
 
@@ -216,8 +259,8 @@ They check that the query:
 | `src/App.tsx` | Add the route `people-ops/onboarding/new-joiners`, which renders `NewJoinersPage`. |
 | `src/config/apiConfig.ts` | Add `newJoiners: ${peopleBackendUrl}/new-joiners` to `peopleServiceUrls`, in the Onboarding block. |
 | `src/features/people-ops/api/peopleOpsTypes.ts` | Add the `NewJoiner` type. |
-| `src/features/people-ops/api/useNewJoiners.ts` | Add a TanStack Query hook that GETs through `fetchWithReauth`. It doesn't retry 4xx. |
-| `src/features/people-ops/onboarding/newJoiners.ts` | Add the search, filter and sort functions as pure functions. |
+| `src/features/people-ops/api/useNewJoiners.ts` | Add a TanStack Query hook that GETs through `fetchWithReauth`, for a start-date range, and sends nothing while the range is unusable. It doesn't retry 4xx. |
+| `src/features/people-ops/onboarding/newJoiners.ts` | Add the start-range, search and sort rules as pure functions. |
 | `src/features/people-ops/pages/NewJoinersPage.tsx` | Add the page. |
 | Tests | Unit tests for `newJoiners.ts`, page tests for each state, and the rail test (`peopleOpsRail.test.ts`) gets the new item. |
 
@@ -253,8 +296,11 @@ catalog has no per-page entries. The rail test is the only other place to update
 
 - "Accepted on" is the date of `offer_updated_on`. This is safe because no ATS update touches an
   accepted offer (see above).
-- "Upcoming starts only" is on by default and compares against the viewer's local date.
-- Sorting is soonest first with the filter on, and latest first with it off.
+- The page opens on start dates from 30 days ago, with no end, using the viewer's local date. This
+  replaced the "Upcoming starts only" checkbox on 2026-12-15.
+- Sorting is earliest start date first.
+- Search covers only the rows loaded for the dates.
+- Reset shows only when the dates differ from the on-load ones, and it also clears the search.
 - There are 25 rows a page, and rows aren't clickable.
 - The ATS gets its own read-only database user, separate from the promotion user.
 - `atsDbConfig` is required, as `promotionDbConfig` is, rather than optional.

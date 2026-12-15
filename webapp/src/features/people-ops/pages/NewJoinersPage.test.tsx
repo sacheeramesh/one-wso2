@@ -16,10 +16,10 @@
 
 // New Joiners: everyone who accepted an ATS offer, as the spec
 // (docs/specs/new-joiners.md) lays the page out. The list rules are the real
-// ones; only the request and today's date are faked.
+// ones; only the request and "30 days ago" are faked.
 
 import type { ReactNode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@api/http";
@@ -31,12 +31,22 @@ const state = vi.hoisted(() => ({
   isError: false,
   error: null as unknown,
   refetch: vi.fn(),
+  ranges: [] as unknown[],
 }));
-vi.mock("../api/useNewJoiners", () => ({ useNewJoiners: () => state }));
+vi.mock("../api/useNewJoiners", () => ({
+  useNewJoiners: (range: unknown) => {
+    state.ranges.push(range);
+    return state;
+  },
+}));
 vi.mock("../components/PeopleOpsShell", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-vi.mock("@utils/localDate", () => ({ localIsoDate: () => "2026-12-14" }));
+// "30 days ago" is pinned; turning a picked date into yyyy-MM-dd stays real.
+vi.mock("@utils/localDate", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@utils/localDate")>()),
+  localIsoDateOffset: () => "2026-11-14",
+}));
 
 const { default: NewJoinersPage } = await import("./NewJoinersPage");
 
@@ -57,10 +67,25 @@ function joiner(overrides: Partial<NewJoiner>): NewJoiner {
 }
 
 const SEARCH = "Search name, email or position";
+const BAD_DATES = "Enter full dates, with “to” on or after “from”.";
+const WIDEN = "Widen the start dates to see more.";
+
+// The request's start dates: what the page last handed the hook.
+const lastRange = () => state.ranges.at(-1);
+// MUI X 8 renders a date field as a group of Month / Day / Year spinbuttons.
+const field = (label: string) => screen.getByRole("group", { name: label });
+async function typeDate(label: string, mmddyyyy: string) {
+  await userEvent.click(within(field(label)).getByRole("spinbutton", { name: "Month" }));
+  await userEvent.keyboard(mmddyyyy);
+}
+async function clearDate(label: string) {
+  await userEvent.click(within(field(label)).getByRole("spinbutton", { name: "Month" }));
+  await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+}
 
 describe("NewJoinersPage", () => {
   beforeEach(() => {
-    Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn() });
+    Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [] });
   });
 
   it("lists each new joiner under the eight columns, with — for an empty value", () => {
@@ -84,18 +109,6 @@ describe("NewJoinersPage", () => {
     expect(within(row).getAllByText("—")).toHaveLength(2);
   });
 
-  it("hides past starts until Upcoming starts only is turned off", async () => {
-    state.data = [
-      joiner({ offerId: 1, firstName: "Past", startDate: "2026-12-01" }),
-      joiner({ offerId: 2, firstName: "Next" }),
-    ];
-    render(<NewJoinersPage />);
-    expect(screen.getByText("Next Doe")).toBeInTheDocument();
-    expect(screen.queryByText("Past Doe")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Upcoming starts only" }));
-    expect(screen.getByText("Past Doe")).toBeInTheDocument();
-  });
-
   it("shows a named spinner while loading", () => {
     Object.assign(state, { data: undefined, isPending: true });
     render(<NewJoinersPage />);
@@ -116,40 +129,11 @@ describe("NewJoinersPage", () => {
     expect(state.refetch).toHaveBeenCalled();
   });
 
-  it("says so when no one has accepted yet", () => {
-    state.data = [];
-    render(<NewJoinersPage />);
-    expect(screen.getByText("No one has accepted an offer yet.")).toBeInTheDocument();
-  });
-
-  it("says no upcoming starts, and how to see past ones, when the filter hides everyone", () => {
-    state.data = [joiner({ startDate: "2026-12-01" })];
-    render(<NewJoinersPage />);
-    expect(screen.getByText(/No upcoming starts\./)).toBeInTheDocument();
-    expect(screen.getByText(/Turn off “Upcoming starts only” to see past starts\./)).toBeInTheDocument();
-  });
-
   it("says nothing matches a search that hides everyone", async () => {
     state.data = [joiner({})];
     render(<NewJoinersPage />);
     await userEvent.type(screen.getByPlaceholderText(SEARCH), "nobody");
-    expect(screen.getByText(/No new joiners match your search\./)).toBeInTheDocument();
-  });
-
-  it("goes back to the first page when the filter is turned off and on again", async () => {
-    // The spec: changing the search or the filter goes back to the first page,
-    // even when the change returns to a view seen before.
-    state.data = Array.from({ length: 60 }, (_, i) =>
-      joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}`, startDate: "2027-01-05" }),
-    );
-    render(<NewJoinersPage />);
-    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
-    expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
-    const upcoming = screen.getByRole("checkbox", { name: "Upcoming starts only" });
-    await userEvent.click(upcoming);
-    await userEvent.click(upcoming);
-    expect(screen.getByText("Person00 Doe")).toBeInTheDocument();
-    expect(screen.queryByText("Person25 Doe")).not.toBeInTheDocument();
+    expect(screen.getByText(`No new joiners match your search. ${WIDEN}`)).toBeInTheDocument();
   });
 
   it("goes back to the first page when the search changes", async () => {
@@ -163,6 +147,74 @@ describe("NewJoinersPage", () => {
     expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText(SEARCH), "Person");
     expect(screen.getByText("Person00 Doe")).toBeInTheDocument();
+    expect(screen.queryByText("Person25 Doe")).not.toBeInTheDocument();
+  });
+
+  it("asks for starts from 30 days ago, with no end, when it opens", () => {
+    render(<NewJoinersPage />);
+    expect(lastRange()).toEqual({ from: "2026-11-14", to: null });
+    expect(field("Start date from")).toHaveTextContent("11/14/2026");
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+  });
+
+  it("asks for the start dates picked", async () => {
+    render(<NewJoinersPage />);
+    await typeDate("Start date to", "01312027");
+    await waitFor(() => expect(lastRange()).toEqual({ from: "2026-11-14", to: "2027-01-31" }));
+  });
+
+  it("never asks for a year still being typed", async () => {
+    render(<NewJoinersPage />);
+    await clearDate("Start date from");
+    await typeDate("Start date from", "11142");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(state.ranges).not.toContainEqual(expect.objectContaining({ from: expect.stringMatching(/^0/) }));
+  });
+
+  it("asks for everyone, and says nobody has accepted yet, when both dates are cleared", async () => {
+    render(<NewJoinersPage />);
+    await clearDate("Start date from");
+    await waitFor(() => expect(lastRange()).toEqual({ from: null, to: null }));
+    expect(screen.getByText("No one has accepted an offer yet.")).toBeInTheDocument();
+  });
+
+  it("loads nothing, and says why, while to is before from", async () => {
+    render(<NewJoinersPage />);
+    await typeDate("Start date to", "11012026");
+    expect(await screen.findByText(BAD_DATES)).toBeInTheDocument();
+    expect(lastRange()).toBeNull();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("says nobody starts in these dates, and to widen them", () => {
+    render(<NewJoinersPage />);
+    expect(screen.getByText(`No new joiners start in these dates. ${WIDEN}`)).toBeInTheDocument();
+  });
+
+  it("Reset puts the dates back and clears the search", async () => {
+    state.data = [joiner({})];
+    render(<NewJoinersPage />);
+    await typeDate("Start date to", "01312027");
+    await userEvent.type(screen.getByRole("textbox", { name: SEARCH }), "jane");
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(lastRange()).toEqual({ from: "2026-11-14", to: null }));
+    expect(screen.getByRole("textbox", { name: SEARCH })).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+  });
+
+  it("goes back to the first page when the dates change", async () => {
+    // Even when the change returns to dates seen before, as the search and the old filter did.
+    state.data = Array.from({ length: 60 }, (_, i) =>
+      joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}`, startDate: "2027-01-05" }),
+    );
+    render(<NewJoinersPage />);
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
+    await typeDate("Start date to", "01312027");
+    expect(await screen.findByText("Person00 Doe")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("Person00 Doe")).toBeInTheDocument();
     expect(screen.queryByText("Person25 Doe")).not.toBeInTheDocument();
   });
 });

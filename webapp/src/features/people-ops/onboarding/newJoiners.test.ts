@@ -15,7 +15,7 @@
 // under the License.
 
 // Which new joiners the page lists, and in what order: the rules the spec
-// (docs/specs/new-joiners.md) sets for search, "Upcoming starts only" and sort.
+// (docs/specs/new-joiners.md) sets for the start dates, search and sort.
 
 import { describe, expect, it, vi } from "vitest";
 import type { NewJoiner } from "../api/peopleOpsTypes";
@@ -32,8 +32,6 @@ vi.mock("@utils/localDate", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@utils/localDate")>()),
   localIsoDateOffset: () => "2026-11-14",
 }));
-
-const today = "2026-12-14";
 
 function joiner(overrides: Partial<NewJoiner>): NewJoiner {
   return {
@@ -52,28 +50,27 @@ function joiner(overrides: Partial<NewJoiner>): NewJoiner {
 }
 
 describe("visibleNewJoiners", () => {
-  it("keeps starts from today on while Upcoming is on", () => {
-    const rows = ["2026-12-13", "2026-12-14", "2027-01-05", null].map((startDate, i) =>
-      joiner({ offerId: i, startDate }),
-    );
-    expect(visibleNewJoiners(rows, { search: "", upcomingOnly: true, today }).map((r) => r.startDate)).toEqual([
-      "2026-12-14",
-      "2027-01-05",
-    ]);
+  it("lists the earliest start first", () => {
+    const rows = [
+      joiner({ offerId: 1, firstName: "Jane", startDate: "2027-01-05" }),
+      joiner({ offerId: 2, firstName: "Amal", startDate: "2026-11-20" }),
+      joiner({ offerId: 3, firstName: "Kamal", startDate: "2026-12-31" }),
+    ];
+    expect(visibleNewJoiners(rows, { search: "" }).map((j) => j.firstName)).toEqual(["Amal", "Kamal", "Jane"]);
   });
 
-  it("lists a missing start date last when Upcoming is off", () => {
+  it("lists a missing start date last", () => {
     const rows = [null, "2026-12-13", "2027-01-05"].map((startDate, i) => joiner({ offerId: i, startDate }));
-    expect(visibleNewJoiners(rows, { search: "", upcomingOnly: false, today }).map((r) => r.startDate)).toEqual([
-      "2027-01-05",
+    expect(visibleNewJoiners(rows, { search: "" }).map((r) => r.startDate)).toEqual([
       "2026-12-13",
+      "2027-01-05",
       null,
     ]);
   });
 
   it("breaks a tie on start date by name", () => {
     const rows = [joiner({ offerId: 1, firstName: "Zoe" }), joiner({ offerId: 2, firstName: "Amal" })];
-    expect(visibleNewJoiners(rows, { search: "", upcomingOnly: true, today }).map((r) => r.firstName)).toEqual([
+    expect(visibleNewJoiners(rows, { search: "" }).map((r) => r.firstName)).toEqual([
       "Amal",
       "Zoe",
     ]);
@@ -91,7 +88,7 @@ describe("visibleNewJoiners", () => {
       }),
     ];
     const ids = (search: string) =>
-      visibleNewJoiners(rows, { search, upcomingOnly: false, today }).map((r) => r.offerId);
+      visibleNewJoiners(rows, { search }).map((r) => r.offerId);
     expect(ids("jane doe")).toEqual([1]);
     expect(ids("ravi@")).toEqual([2]);
     expect(ids("accountant")).toEqual([2]);
@@ -99,7 +96,7 @@ describe("visibleNewJoiners", () => {
 
   it("matches ignoring case, accents' case and surrounding spaces", () => {
     const rows = [joiner({ firstName: "José", position: "Software Engineer" })];
-    const count = (search: string) => visibleNewJoiners(rows, { search, upcomingOnly: false, today }).length;
+    const count = (search: string) => visibleNewJoiners(rows, { search }).length;
     expect(count("  ENGINEER ")).toBe(1);
     expect(count("JOSÉ")).toBe(1);
   });
@@ -112,7 +109,7 @@ describe("visibleNewJoiners", () => {
       joiner({ offerId: 2, firstName: "Joa\u0303o" }), // João, decomposed
     ];
     const ids = (search: string) =>
-      visibleNewJoiners(rows, { search, upcomingOnly: false, today }).map((r) => r.offerId);
+      visibleNewJoiners(rows, { search }).map((r) => r.offerId);
     expect(ids("jose")).toEqual([1]);
     expect(ids("joao")).toEqual([2]);
     expect(ids("João")).toEqual([2]);
@@ -120,18 +117,18 @@ describe("visibleNewJoiners", () => {
 
   it("matches across repeated spaces in a name or a search", () => {
     const rows = [joiner({ firstName: "Mary  Ann" })];
-    const count = (search: string) => visibleNewJoiners(rows, { search, upcomingOnly: false, today }).length;
+    const count = (search: string) => visibleNewJoiners(rows, { search }).length;
     expect(count("mary ann doe")).toBe(1);
     expect(count("mary   ann")).toBe(1);
   });
 
   it("returns everything for an empty or blank search", () => {
-    expect(visibleNewJoiners([joiner({})], { search: "   ", upcomingOnly: false, today })).toHaveLength(1);
+    expect(visibleNewJoiners([joiner({})], { search: "   " })).toHaveLength(1);
   });
 
   it("leaves the list it was given untouched", () => {
     const rows = [joiner({ offerId: 1, firstName: "Zoe" }), joiner({ offerId: 2, firstName: "Amal" })];
-    visibleNewJoiners(rows, { search: "", upcomingOnly: true, today });
+    visibleNewJoiners(rows, { search: "" });
     expect(rows.map((r) => r.offerId)).toEqual([1, 2]);
   });
 });

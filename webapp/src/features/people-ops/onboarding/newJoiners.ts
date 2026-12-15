@@ -97,32 +97,24 @@ function searchFold(text: string): string {
 
 /**
  * The rows to show, in order. Search matches name, personal email and
- * position, ignoring case, accents and extra spaces. "Upcoming starts only" keeps
- * starts from `today` on (both are yyyy-MM-dd, so they compare as strings) and
- * drops rows with no start date. Sorted by start date — soonest first while
- * upcoming only, latest first otherwise — with no start date last and ties by
- * name. The input is never reordered.
+ * position, ignoring case, accents and extra spaces. Sorted by start date,
+ * earliest first (yyyy-MM-dd compares as a string), like a calendar; a row with
+ * no start date comes last, and ties go by name. Only a load with no start
+ * dates can include a row with no start date. The input is never reordered.
  */
-export function visibleNewJoiners(
-  rows: NewJoiner[],
-  view: { search: string; upcomingOnly: boolean; today: string },
-): NewJoiner[] {
+export function visibleNewJoiners(rows: NewJoiner[], view: { search: string }): NewJoiner[] {
   const needle = searchFold(view.search);
   const matches = (joiner: NewJoiner) =>
     needle === "" ||
     [newJoinerName(joiner), joiner.personalEmail, joiner.position].some((text) =>
       searchFold(text).includes(needle),
     );
-  const upcoming = (joiner: NewJoiner) => joiner.startDate !== null && joiner.startDate >= view.today;
-  const direction = view.upcomingOnly ? 1 : -1;
-  return rows
-    .filter((joiner) => matches(joiner) && (!view.upcomingOnly || upcoming(joiner)))
-    .sort((a, b) => {
-      if (a.startDate !== b.startDate) {
-        if (a.startDate === null) return 1;
-        if (b.startDate === null) return -1;
-        return a.startDate < b.startDate ? -direction : direction;
-      }
-      return newJoinerName(a).localeCompare(newJoinerName(b));
-    });
+  return rows.filter(matches).sort((a, b) => {
+    if (a.startDate !== b.startDate) {
+      if (a.startDate === null) return 1;
+      if (b.startDate === null) return -1;
+      return a.startDate < b.startDate ? -1 : 1;
+    }
+    return newJoinerName(a).localeCompare(newJoinerName(b));
+  });
 }
