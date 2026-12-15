@@ -263,7 +263,7 @@ They check that the query:
 | `src/features/people-ops/api/useNewJoiners.ts` | Add a TanStack Query hook that GETs through `fetchWithReauth`, for a start-date range, and sends nothing while the range is unusable. It doesn't retry 4xx. |
 | `src/features/people-ops/onboarding/newJoiners.ts` | Add the start-range, search and sort rules as pure functions. |
 | `src/features/people-ops/pages/NewJoinersPage.tsx` | Add the page. |
-| Tests | Unit tests for `newJoiners.ts`, page tests for each state, and the rail test (`peopleOpsRail.test.ts`) gets the new item. |
+| Tests | Unit tests for `newJoiners.ts`, page tests for each state, a hook test for `useNewJoiners` (one cache entry per range, nothing requested or stored while the range is unusable), and the rail test (`peopleOpsRail.test.ts`) gets the new item. |
 
 Nothing else lists the Onboarding pages one by one: the rail gate reads `requires`, and the Novera
 catalog has no per-page entries. The rail test is the only other place to update.

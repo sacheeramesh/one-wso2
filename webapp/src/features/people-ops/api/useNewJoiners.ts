@@ -39,11 +39,14 @@ export function useNewJoiners(range: StartRange | null) {
   const userSub = subState.status === "ready" ? subState.sub : undefined;
 
   const query = useQuery<NewJoiner[]>({
-    queryKey: [...NEW_JOINERS_KEY, userSub, range?.from ?? null, range?.to ?? null],
+    // Keyed on the range itself, so "no usable dates" (null) never shares an
+    // entry with "everyone" ({ from: null, to: null }).
+    queryKey: [...NEW_JOINERS_KEY, userSub, range],
     enabled: isSignedIn && Boolean(peopleBackendUrl) && Boolean(userSub) && range !== null,
     queryFn: async () => {
-      // Disabled while range is null, so this never runs without one.
-      if (range === null) return [];
+      // refetch() runs even while disabled. With no dates to send, fail rather
+      // than store an empty list that would read as "nobody".
+      if (range === null) throw new Error("No usable start dates to load new joiners for.");
       const url = peopleServiceUrls.newJoiners + newJoinersQueryString(range);
       return (await authedGet<NewJoiner[]>(url, await getAccessToken())) ?? [];
     },
