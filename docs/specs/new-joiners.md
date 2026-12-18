@@ -25,7 +25,8 @@ paging, and a preview of each new joiner's onboarding email.
 
 **Out, for later steps:**
 
-- saving, editing and sending the onboarding email (the preview only shows it)
+- editing and sending the onboarding email from One WSO2: the People App backend can save, reset and
+  send it (below), and the dialog gets those controls in the next step
 - the per-location document lists
 - picking a People App hiring location (`companies_allowed_locations`) for a new joiner
 - turning a new joiner into an employee
@@ -201,21 +202,56 @@ It is loaded fresh each time it opens, as the template and its files can change.
 - **Errors:** a database failure is logged with context and returns `500` with
   `{"message": "Error getting new joiners"}`. The raw error is never returned.
 
-`GET new-joiners/{candidateVacancyId}/onboarding-email`
+#### Onboarding email
 
-- **Admin only**, as above. Nothing is saved or sent.
-- Finds the joiner with the list's own query plus the application (`ats:getNewJoiner`), then the
-  `onboarding_email_templates` row for `offerCountry` + `employmentType`, then the files in its
-  `document_link` folder (the `storage` module).
-- **Response:** `200` with
-  `{candidateVacancyId, to, cc[], subject, body, attachments[{name, size}]}`. `[FIRST_NAME]`,
-  `[LAST_NAME]` and `[YEAR]` are filled in: names are HTML-escaped in the body and kept on one line
-  in the subject. `to` is `""` when the ATS has no personal email.
+Four endpoints on `new-joiners/{candidateVacancyId}/onboarding-email`, all **admin only**, as above.
+Each finds the joiner with the list's own query plus the application (`ats:getNewJoiner`), then
+the `onboarding_email_templates` row for `offerCountry` + `employmentType`, then the files in its
+`document_link` folder (the `storage` module). `[FIRST_NAME]`, `[LAST_NAME]` and `[YEAR]` are filled
+in: names are HTML-escaped in the body and kept on one line in the subject.
+
+Each success returns the email as the screen shows it:
+
+```json
+{
+  "candidateVacancyId": 7,
+  "to": "jane@example.com",
+  "cc": ["offers@choreolabs.com"],
+  "subject": "Welcome Aboard - Jane Doe",
+  "body": "<html>…</html>",
+  "attachments": [{"name": "New Joinee Information.xlsx", "size": 1637}],
+  "status": "TEMPLATE",
+  "sentBy": null,
+  "sentOn": null,
+  "debugRecipients": []
+}
+```
+
+- `status` is `TEMPLATE` (built from the template; nothing saved), `DRAFT` (HR's saved draft) or
+  `SENT`. `sentBy` and `sentOn` (`yyyy-MM-dd HH:mm:ss`) are set once it is sent.
+- `to` is `""` when the ATS has no personal email.
+- `debugRecipients` is non-empty when the People App's debug mode is on: every email it sends then
+  goes only to those addresses, with no cc. The dialog shows a banner saying so.
+
+| Call | Does | Refuses |
+|---|---|---|
+| `GET` | Shows what was sent once it is sent, otherwise HR's draft over the template, otherwise the template. Saves and sends nothing. | — |
+| `PUT` with `{subject, body, cc[]}` | Saves HR's draft. To and the attachments always come from the ATS and the template's folder. The subject and each cc address are trimmed and blank cc entries dropped. | `400`: "The subject can't be empty.", "Keep the subject on one line.", "The email can't be empty." or "\"…\" isn't an email address." `409` once sent. |
+| `DELETE` | Throws the draft away: back to the template. | `409` once sent. |
+| `POST …/send` | Sends it from the People App's `onboardingEmailFrom`, with every file in the template's folder attached, and records it as sent. Returns `200`. | `400` when the ATS has no personal email. `409` "This onboarding email has already been sent" or "…is already being sent". |
+
+- **Send is once-only.** It locks the joiner's `recruit` row (`FOR UPDATE NOWAIT`), so a second Send
+  made meanwhile gets `409` at once instead of waiting and sending a second email. Any failure rolls
+  back and nothing is recorded. If the email went out but recording it failed, the `500` says so and
+  asks HR not to send it again.
 - **`404`** with the reason: "This application isn't a new joiner", "The offer has no country, so no
   onboarding email can be chosen.", "The job requisition has no employment type, so no onboarding
   email can be chosen." or "There's no onboarding email for BR Internship offers yet."
-- **`500`** when the database or storage fails, or the template has a placeholder the People App
-  can't fill (the message names it).
+- **`500`** when the database, storage or email service fails, or the template has a placeholder the
+  People App can't fill (the message names it).
+- **Storage:** `recruit` keeps one row per ATS application. The email is `onboarding_email` (JSON: a
+  draft's `{subject, body, cc}`, or the email as sent), with `onboarding_email_status`
+  (`DRAFT`/`SENT`), `onboarding_email_sent_by` and `onboarding_email_sent_on`.
 
 ### The ATS connection
 
@@ -334,7 +370,10 @@ catalog has no per-page entries. The rail test is the only other place to update
   1. The DB owners create the read-only ATS user.
   2. `[people.ats.atsDbConfig]` is added to the People App backend config **before** the backend
      is promoted. The config is required, so the backend won't start without it.
-  3. The People App backend is promoted.
+  3. The People App backend is promoted. Sending onboarding emails also needs, before it is promoted:
+     the `[people.email]` settings (the email module was switched off in June 2026 and is required
+     again), `[people.onboarding] onboardingEmailFrom`, `[people.storage.onboardingStorageConfig]`,
+     the `onboarding_email_templates` rows, and on staging `debugRecipients`.
   4. The One WSO2 page ships when `feat/employee-onboarding` is merged and promoted.
 
 ## Approaches considered
