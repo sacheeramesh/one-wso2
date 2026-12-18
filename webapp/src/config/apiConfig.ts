@@ -88,6 +88,10 @@ export const peopleServiceUrls = {
   employeesBulk: `${peopleBackendUrl}/employees/bulk`,
   // GET: everyone whose latest ATS offer is accepted — New Joiners.
   newJoiners: `${peopleBackendUrl}/new-joiners`,
+  // GET: one new joiner's onboarding email, filled in as it would be sent;
+  // 404 with the reason when there's none for their country and type.
+  newJoinerOnboardingEmail: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/onboarding-email`,
   // POST {nicOrPassport}: who the NIC/Passport belongs to, if anyone — a
   // body rather than a query string, so it stays out of URLs and logs.
   returningEmployee: `${peopleBackendUrl}/employees/returning-employee`,

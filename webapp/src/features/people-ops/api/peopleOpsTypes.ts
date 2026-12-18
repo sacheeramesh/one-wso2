@@ -434,3 +434,24 @@ export interface NewJoiner {
   // The offer's last update: the ATS never changes an offer once accepted.
   acceptedOn: string;
 }
+
+// A file the onboarding email attaches, from its template's storage folder.
+export interface OnboardingAttachment {
+  name: string;
+  // Bytes.
+  size: number;
+}
+
+// A new joiner's onboarding email, filled in as the People App would send it:
+// their country and employment type's template with their name in it.
+export interface OnboardingEmail {
+  candidateVacancyId: number;
+  // The joiner's personal email; "" when the ATS has none.
+  to: string;
+  cc: string[];
+  // Plain text.
+  subject: string;
+  // HTML, from the template: show it only in a sandboxed frame.
+  body: string;
+  attachments: OnboardingAttachment[];
+}

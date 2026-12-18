@@ -40,6 +40,16 @@ vi.mock("../api/useNewJoiners", () => ({
     return state;
   },
 }));
+// The preview dialog has its own tests; here it only shows whose email it is for.
+vi.mock("../onboarding/OnboardingEmailDialog", () => ({
+  default: ({ joiner, onClose }: { joiner: NewJoiner | null; onClose: () => void }) =>
+    joiner === null ? null : (
+      <div role="dialog" aria-label="Onboarding email">
+        {`${joiner.firstName} ${joiner.lastName} (${joiner.candidateVacancyId})`}
+        <button onClick={onClose}>Close</button>
+      </div>
+    ),
+}));
 vi.mock("../components/PeopleOpsShell", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
@@ -91,7 +101,7 @@ describe("NewJoinersPage", () => {
     Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [] });
   });
 
-  it("lists each new joiner under the nine columns, with — for an empty value", () => {
+  it("lists each new joiner under the ten columns, with — for an empty value", () => {
     state.data = [joiner({ offerCountry: null, offerLocation: null })];
     render(<NewJoinersPage />);
     for (const header of [
@@ -104,6 +114,7 @@ describe("NewJoinersPage", () => {
       "Location",
       "Start date",
       "Accepted on",
+      "Onboarding email",
     ]) {
       expect(screen.getByRole("columnheader", { name: header })).toBeInTheDocument();
     }
@@ -124,6 +135,19 @@ describe("NewJoinersPage", () => {
     expect(headers.indexOf("Employment type")).toBe(headers.indexOf("Position") + 1);
     expect(within(screen.getByRole("row", { name: /Jane Doe/ })).getByText("Internship")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: /John Doe/ })).getAllByText("—")).toHaveLength(1);
+  });
+
+  it("opens a joiner's onboarding email from their row, and closes it", async () => {
+    state.data = [
+      joiner({ offerId: 1, candidateVacancyId: 11, firstName: "Jane" }),
+      joiner({ offerId: 2, candidateVacancyId: 22, firstName: "John" }),
+    ];
+    render(<NewJoinersPage />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Preview onboarding email for John Doe" }));
+    expect(screen.getByRole("dialog", { name: "Onboarding email" })).toHaveTextContent("John Doe (22)");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows a named spinner while loading", () => {

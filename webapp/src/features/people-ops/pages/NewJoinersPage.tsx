@@ -34,12 +34,14 @@ import {
   TextField,
   Typography,
 } from "@wso2/oxygen-ui";
-import { InboxIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { InboxIcon, MailIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import { lastRealPage } from "../components/paging";
 import { useNewJoiners } from "../api/useNewJoiners";
+import type { NewJoiner } from "../api/peopleOpsTypes";
+import OnboardingEmailDialog from "../onboarding/OnboardingEmailDialog";
 import {
   NEW_JOINERS_PAGE_SIZE,
   defaultStartFrom,
@@ -50,9 +52,9 @@ import {
 } from "../onboarding/newJoiners";
 
 // New Joiners: everyone whose latest ATS offer is accepted, so People Ops can
-// start onboarding them (docs/specs/new-joiners.md). Read only for now; the
-// onboarding documents email builds on this list later. Admin only, as the
-// People App backend has it.
+// start onboarding them (docs/specs/new-joiners.md). Each row previews that
+// joiner's onboarding email (OnboardingEmailDialog); sending it comes later.
+// Admin only, as the People App backend has it.
 //
 // Only the new joiners whose start date falls in the picked range are loaded:
 // the backend filters the dates, so the page never downloads the whole history.
@@ -71,6 +73,7 @@ const COLUMNS = [
   "Location",
   "Start date",
   "Accepted on",
+  "Onboarding email",
 ] as const;
 
 const BAD_DATES = "Enter full dates, with “to” on or after “from”.";
@@ -103,6 +106,7 @@ function NewJoinersList() {
   const [to, setTo] = useState<Date | null>(null);
   const range = startRangeFor(useDebouncedValue(from, DATE_SETTLE_MS), useDebouncedValue(to, DATE_SETTLE_MS));
   const joiners = useNewJoiners(range);
+  const [emailFor, setEmailFor] = useState<NewJoiner | null>(null);
 
   // The page belongs to one set of dates + search. Any change starts again
   // from the first page — even one back to a view seen before, so the stored
@@ -231,6 +235,18 @@ function NewJoinersList() {
                       <TableCell sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                         {orDash(joiner.acceptedOn)}
                       </TableCell>
+                      <TableCell>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<MailIcon size={14} />}
+                          onClick={() => setEmailFor(joiner)}
+                          aria-label={`Preview onboarding email for ${newJoinerName(joiner) || "this new joiner"}`}
+                          sx={{ whiteSpace: "nowrap" }}
+                        >
+                          Preview
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))
                 )}
@@ -249,6 +265,7 @@ function NewJoinersList() {
           )}
         </>
       )}
+      <OnboardingEmailDialog joiner={emailFor} onClose={() => setEmailFor(null)} />
     </Box>
   );
 }

@@ -21,11 +21,11 @@ on this list and is not covered here.
 ## In and out of scope
 
 **In:** a read-only list of accepted offers for a range of start dates, with search, sorting and
-paging.
+paging, and a preview of each new joiner's onboarding email.
 
 **Out, for later steps:**
 
-- sending the onboarding documents email
+- saving, editing and sending the onboarding email (the preview only shows it)
 - the per-location document lists
 - picking a People App hiring location (`companies_allowed_locations`) for a new joiner
 - turning a new joiner into an employee
@@ -61,9 +61,9 @@ Everyone who has accepted an offer in the ATS.
 
 [Search name, email or position]   Start date from [11/14/2026]  Start date to [ MM/DD/YYYY ]  [Reset]
 
-Candidate   Personal email     Position            Employment type  Type      Country  Location  Start date  Accepted on
-Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK       Colombo   2027-01-05  2026-12-10
-                                                                                                   ◂ 1–25 of 40 ▸
+Candidate   Personal email     Position            Employment type  Type      Country  Location  Start date  Accepted on  Onboarding email
+Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK       Colombo   2027-01-05  2026-12-10   [✉ Preview]
+                                                                                                                 ◂ 1–25 of 40 ▸
 ```
 
 ### Columns
@@ -79,6 +79,7 @@ Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK
 | Location | `hris_offer.offer_location`: free text from the offer |
 | Start date | `hris_offer.offer_start_date` |
 | Accepted on | the date of `hris_offer.offer_updated_on` |
+| Onboarding email | A **Preview** button (named "Preview onboarding email for Jane Doe") that opens the joiner's onboarding email; see below. |
 
 An empty value shows as "—".
 
@@ -136,6 +137,25 @@ on the rows loaded.
 - When either date is set, "Nobody in these dates" and "Nothing matches" add: "Widen the start
   dates to see more."
 
+### Onboarding email preview
+
+**Preview** opens a dialog, "Onboarding email" with the joiner's name under it, showing the email
+exactly as the People App would build it. Nothing is saved or sent; the footer says "Preview only.
+Nothing is saved or sent."
+
+- **To, Cc, Subject:** To is the joiner's personal email. With none, it reads "No personal email in
+  the ATS, so this email can't be sent yet." An empty cc shows "—".
+- **Attachments:** each file in the template's storage folder, with its size ("979 B", "1.6 KB").
+  An empty folder shows "No files to attach."
+- **The email:** the filled-in HTML body in an `iframe` with `sandbox=""` (every restriction on), so
+  the template renders but can't run scripts, reach One WSO2's origin or navigate it.
+- **Loading:** a spinner named "Loading the onboarding email".
+- **No onboarding email (`404`):** the server's reason as an info notice, with no Retry. For
+  example "There's no onboarding email for BR Internship offers yet."
+- **Failed:** "Couldn't load the onboarding email." with the server's message and **Retry**.
+
+It is loaded fresh each time it opens, as the template and its files can change.
+
 ## People App backend (people-ops-suite)
 
 ### Endpoint
@@ -180,6 +200,22 @@ on the rows loaded.
   the People App keeps about a joiner hangs off it rather than the offer.
 - **Errors:** a database failure is logged with context and returns `500` with
   `{"message": "Error getting new joiners"}`. The raw error is never returned.
+
+`GET new-joiners/{candidateVacancyId}/onboarding-email`
+
+- **Admin only**, as above. Nothing is saved or sent.
+- Finds the joiner with the list's own query plus the application (`ats:getNewJoiner`), then the
+  `onboarding_email_templates` row for `offerCountry` + `employmentType`, then the files in its
+  `document_link` folder (the `storage` module).
+- **Response:** `200` with
+  `{candidateVacancyId, to, cc[], subject, body, attachments[{name, size}]}`. `[FIRST_NAME]`,
+  `[LAST_NAME]` and `[YEAR]` are filled in: names are HTML-escaped in the body and kept on one line
+  in the subject. `to` is `""` when the ATS has no personal email.
+- **`404`** with the reason: "This application isn't a new joiner", "The offer has no country, so no
+  onboarding email can be chosen.", "The job requisition has no employment type, so no onboarding
+  email can be chosen." or "There's no onboarding email for BR Internship offers yet."
+- **`500`** when the database or storage fails, or the template has a placeholder the People App
+  can't fill (the message names it).
 
 ### The ATS connection
 
@@ -277,6 +313,12 @@ They check that the query:
 | `src/features/people-ops/onboarding/newJoiners.ts` | Add the start-range, search and sort rules as pure functions. |
 | `src/features/people-ops/pages/NewJoinersPage.tsx` | Add the page. |
 | Tests | Unit tests for `newJoiners.ts`, page tests for each state, a hook test for `useNewJoiners` (one cache entry per range, nothing requested or stored while the range is unusable), and the rail test (`peopleOpsRail.test.ts`) gets the new item. |
+| `src/config/apiConfig.ts` | Add `newJoinerOnboardingEmail(candidateVacancyId)`. |
+| `src/features/people-ops/api/peopleOpsTypes.ts` | Add `OnboardingEmail` and `OnboardingAttachment`. |
+| `src/features/people-ops/api/useOnboardingEmail.ts` | A hook that GETs one joiner's onboarding email, asks nothing until a joiner is picked, never caches it as fresh and doesn't retry 4xx. |
+| `src/features/people-ops/onboarding/OnboardingEmailDialog.tsx` | The preview dialog, with `fileSize` in `onboardingEmail.ts`. |
+| `src/features/people-ops/pages/NewJoinersPage.tsx` | The Onboarding email column and its Preview button. |
+| Tests | `onboardingEmail.test.ts`, `useOnboardingEmail.test.tsx`, a dialog test for each state (including the sandboxed frame) and a page test that opens and closes it. |
 
 Nothing else lists the Onboarding pages one by one: the rail gate reads `requires`, and the Novera
 catalog has no per-page entries. The rail test is the only other place to update.
