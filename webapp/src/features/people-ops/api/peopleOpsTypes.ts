@@ -418,11 +418,16 @@ export const EMPLOYEE_GENDERS = ["Male", "Female", "Not Specified"] as const;
 // a missing country, location or start date.
 export interface NewJoiner {
   offerId: number;
+  // The ATS application, which keeps its ID when an offer is resent.
+  candidateVacancyId: number;
   firstName: string;
   lastName: string;
   personalEmail: string;
   position: string;
   offerType: string;
+  // From the vacancy's job requisition: Internship, Permanent or Consultancy.
+  // It picks the onboarding email, never the offer type.
+  employmentType: string;
   offerCountry: string | null;
   offerLocation: string | null;
   startDate: string | null;

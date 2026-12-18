@@ -65,6 +65,7 @@ const COLUMNS = [
   "Candidate",
   "Personal email",
   "Position",
+  "Employment type",
   "Type",
   "Country",
   "Location",
@@ -220,6 +221,7 @@ function NewJoinersList() {
                       <TableCell sx={{ fontWeight: 500 }}>{orDash(newJoinerName(joiner))}</TableCell>
                       <TableCell>{orDash(joiner.personalEmail)}</TableCell>
                       <TableCell>{orDash(joiner.position)}</TableCell>
+                      <TableCell>{orDash(joiner.employmentType)}</TableCell>
                       <TableCell>{orDash(joiner.offerType)}</TableCell>
                       <TableCell>{orDash(joiner.offerCountry)}</TableCell>
                       <TableCell>{orDash(joiner.offerLocation)}</TableCell>

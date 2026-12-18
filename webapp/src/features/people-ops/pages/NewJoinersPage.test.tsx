@@ -54,11 +54,13 @@ const { default: NewJoinersPage } = await import("./NewJoinersPage");
 function joiner(overrides: Partial<NewJoiner>): NewJoiner {
   return {
     offerId: 1,
+    candidateVacancyId: 1,
     firstName: "Jane",
     lastName: "Doe",
     personalEmail: "jane@example.com",
     position: "Software Engineer",
     offerType: "General",
+    employmentType: "Permanent",
     offerCountry: "LK",
     offerLocation: "Colombo",
     startDate: "2027-01-05",
@@ -89,13 +91,14 @@ describe("NewJoinersPage", () => {
     Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [] });
   });
 
-  it("lists each new joiner under the eight columns, with — for an empty value", () => {
+  it("lists each new joiner under the nine columns, with — for an empty value", () => {
     state.data = [joiner({ offerCountry: null, offerLocation: null })];
     render(<NewJoinersPage />);
     for (const header of [
       "Candidate",
       "Personal email",
       "Position",
+      "Employment type",
       "Type",
       "Country",
       "Location",
@@ -108,6 +111,19 @@ describe("NewJoinersPage", () => {
     expect(within(row).getByText("jane@example.com")).toBeInTheDocument();
     expect(within(row).getByText("2027-01-05")).toBeInTheDocument();
     expect(within(row).getAllByText("—")).toHaveLength(2);
+  });
+
+  it("shows the requisition's employment type beside the position, or — when it has none", () => {
+    // The onboarding email is picked by this type, so HR sees it before sending.
+    state.data = [
+      joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Jane", employmentType: "Internship" }),
+      joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", employmentType: "" }),
+    ];
+    render(<NewJoinersPage />);
+    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+    expect(headers.indexOf("Employment type")).toBe(headers.indexOf("Position") + 1);
+    expect(within(screen.getByRole("row", { name: /Jane Doe/ })).getByText("Internship")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /John Doe/ })).getAllByText("—")).toHaveLength(1);
   });
 
   it("shows a named spinner while loading", () => {

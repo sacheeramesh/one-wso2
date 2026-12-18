@@ -36,11 +36,13 @@ vi.mock("@utils/localDate", async (importOriginal) => ({
 function joiner(overrides: Partial<NewJoiner>): NewJoiner {
   return {
     offerId: 1,
+    candidateVacancyId: 1,
     firstName: "Jane",
     lastName: "Doe",
     personalEmail: "jane@example.com",
     position: "Software Engineer",
     offerType: "General",
+    employmentType: "Permanent",
     offerCountry: "LK",
     offerLocation: "Colombo",
     startDate: "2027-01-05",

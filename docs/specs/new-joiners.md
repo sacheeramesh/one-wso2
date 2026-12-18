@@ -61,9 +61,9 @@ Everyone who has accepted an offer in the ATS.
 
 [Search name, email or position]   Start date from [11/14/2026]  Start date to [ MM/DD/YYYY ]  [Reset]
 
-Candidate   Personal email     Position            Type      Country  Location  Start date  Accepted on
-Jane Doe    jane@example.com   Software Engineer   General   LK       Colombo   2027-01-05  2026-12-10
-                                                                                  ◂ 1–25 of 40 ▸
+Candidate   Personal email     Position            Employment type  Type      Country  Location  Start date  Accepted on
+Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK       Colombo   2027-01-05  2026-12-10
+                                                                                                   ◂ 1–25 of 40 ▸
 ```
 
 ### Columns
@@ -73,6 +73,7 @@ Jane Doe    jane@example.com   Software Engineer   General   LK       Colombo   
 | Candidate | `hris_candidate.candidate_firstname` + `candidate_lastname` |
 | Personal email | `hris_candidate.candidate_personal_email` |
 | Position | `hris_vacancy.vacancy_title` |
+| Employment type | `hris_job_requisition.jr_employment_type`, through the vacancy's `jr_id`: Internship, Permanent or Consultancy. It picks the onboarding email and always wins over the offer's own type. |
 | Type | `hris_offer.offer_type`: General, Secondment or Consultancy |
 | Country | `hris_offer.offer_country`: the ATS code, as stored (for example `LK`) |
 | Location | `hris_offer.offer_location`: free text from the offer |
@@ -159,11 +160,13 @@ on the rows loaded.
 [
   {
     "offerId": 12,
+    "candidateVacancyId": 7,
     "firstName": "Jane",
     "lastName": "Doe",
     "personalEmail": "jane@example.com",
     "position": "Software Engineer",
     "offerType": "General",
+    "employmentType": "Permanent",
     "offerCountry": "LK",
     "offerLocation": "Colombo",
     "startDate": "2027-01-05",
@@ -173,6 +176,8 @@ on the rows loaded.
 ```
 
   `offerCountry`, `offerLocation` and `startDate` can be `null`. An empty list is `[]`, not `404`.
+  `candidateVacancyId` is the ATS application, which keeps its ID when an offer is resent, so what
+  the People App keeps about a joiner hangs off it rather than the offer.
 - **Errors:** a database failure is logged with context and returns `500` with
   `{"message": "Error getting new joiners"}`. The raw error is never returned.
 
@@ -210,11 +215,13 @@ date that is given adds its condition after the status conditions, with `sql:que
 
 ```sql
 SELECT o.offer_id AS offerId,
+       cv.candidate_vacancy_id AS candidateVacancyId,
        COALESCE(CAST(c.candidate_firstname AS CHAR), '')      AS firstName,
        COALESCE(CAST(c.candidate_lastname AS CHAR), '')       AS lastName,
        COALESCE(CAST(c.candidate_personal_email AS CHAR), '') AS personalEmail,
        COALESCE(v.vacancy_title, '')                          AS position,
        COALESCE(o.offer_type, '')                             AS offerType,
+       COALESCE(jr.jr_employment_type, '')                    AS employmentType,
        o.offer_country  AS offerCountry,
        o.offer_location AS offerLocation,
        DATE_FORMAT(o.offer_start_date, '%Y-%m-%d') AS startDate,
@@ -222,6 +229,7 @@ SELECT o.offer_id AS offerId,
 FROM hris_candidate_vacancy cv
 JOIN hris_candidate c ON c.candidate_id = cv.candidate_id
 JOIN hris_vacancy v   ON v.vacancy_id = cv.vacancy_id
+JOIN hris_job_requisition jr ON jr.jr_id = v.jr_id
 JOIN hris_offer o     ON o.offer_id = (SELECT MAX(latest.offer_id) FROM hris_offer latest
                                        WHERE latest.candidate_vacancy_id = cv.candidate_vacancy_id)
 WHERE cv.candidate_vacancy_status = 'HIRED'
@@ -231,6 +239,10 @@ ORDER BY o.offer_start_date
 
 It **never** selects the encrypted compensation columns (`offer_monthly_salary` and the rest) or
 `offer_letter`.
+
+The ATS asks for a job requisition on every vacancy, and for an employment type on every
+requisition, so the requisition JOIN is a plain one: a LEFT JOIN would only hide a broken row.
+The ATS read-only user needs `SELECT` on `hris_job_requisition` as well.
 
 The ATS's name, email and title columns are nullable. They are read through `COALESCE(…, '')`,
 because one `NULL` read into a non-nullable record field would fail the whole list. The People
@@ -244,6 +256,7 @@ They check that the query:
 - keeps only `HIRED` applications and their latest offer
 - keeps only `ACCEPTED` offers
 - selects no compensation or offer letter column
+- reads the employment type from the requisition with a plain JOIN, and returns the application ID
 - adds a start-date condition only for each date given, with the date bound as a value
 
 `ats:startRangeError` checks the parameters, and its tests cover:
