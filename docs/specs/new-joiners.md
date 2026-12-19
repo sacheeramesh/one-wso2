@@ -22,11 +22,10 @@ builds on this list, and this spec covers the email's dialog: preview, edit, sav
 
 **In:** a read-only list of accepted offers for a range of start dates, with search, sorting and
 paging, and each new joiner's onboarding email, which HR can change, save as a draft, reset to the
-template and send once.
+template and send once. The list marks which onboarding emails are drafts and which were sent.
 
 **Out, for later steps:**
 
-- showing on the list which onboarding emails were sent: the list endpoint doesn't return it
 - the per-location document lists
 - picking a People App hiring location (`companies_allowed_locations`) for a new joiner
 - turning a new joiner into an employee
@@ -80,7 +79,7 @@ Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK
 | Location | `hris_offer.offer_location`: free text from the offer |
 | Start date | `hris_offer.offer_start_date` |
 | Accepted on | the date of `hris_offer.offer_updated_on` |
-| Onboarding email | A **Preview** button (named "Preview onboarding email for Jane Doe") that opens the joiner's onboarding email; see below. |
+| Onboarding email | A **Preview** button (named "Preview onboarding email for Jane Doe") that opens the joiner's onboarding email; see below. Beside it, a **Sent** chip (green) once the email was sent, or a **Draft** chip once HR has saved a draft. With nothing saved there is no chip: a "Template" chip would be wrong for joiners whose country and type have no template. From the People App's `recruit` table, not the ATS. |
 
 An empty value shows as "—".
 
@@ -229,16 +228,22 @@ comes, with no time zone conversion.
     "offerCountry": "LK",
     "offerLocation": "Colombo",
     "startDate": "2027-01-05",
-    "acceptedOn": "2026-12-10"
+    "acceptedOn": "2026-12-10",
+    "onboardingEmailStatus": "SENT"
   }
 ]
 ```
 
   `offerCountry`, `offerLocation` and `startDate` can be `null`. An empty list is `[]`, not `404`.
+  `onboardingEmailStatus` is `"DRAFT"` or `"SENT"` from the People App's `recruit` table, or `null`
+  when nothing is saved. The ATS rows come from another database server, so they can't be joined
+  with `recruit`: one query reads the statuses of all the returned joiners
+  (`database:getOnboardingEmailStatuses`), and none is made for an empty list.
   `candidateVacancyId` is the ATS application, which keeps its ID when an offer is resent, so what
   the People App keeps about a joiner hangs off it rather than the offer.
 - **Errors:** a database failure is logged with context and returns `500` with
-  `{"message": "Error getting new joiners"}`. The raw error is never returned.
+  `{"message": "Error getting new joiners"}`. The raw error is never returned. A failure reading
+  the statuses fails the whole list the same way, rather than show a sent email as not sent.
 
 #### Onboarding email
 
@@ -369,6 +374,9 @@ They check that the query:
 - reads the employment type from the requisition with a plain JOIN, and returns the application ID
 - adds a start-date condition only for each date given, with the date bound as a value
 
+The statuses query has its tests in `modules/database/tests/`: one query for all the joiners,
+bound as values; only rows with a saved or sent email; and no query for an empty list.
+
 `ats:startRangeError` checks the parameters, and its tests cover:
 - each date being a real calendar date
 - an empty value
@@ -399,6 +407,10 @@ They check that the query:
 | `src/features/people-ops/onboarding/OnboardingEmailBodyEditor.tsx` | The in-place body editor. |
 | `src/features/people-ops/onboarding/OnboardingEmailDialog.tsx` | Editing, Save draft, Reset to template, Send, the debug warning and the sent view; `serializeDocument`, `emailChanged`, `sentOnLabel` and `splitAddresses` in `onboardingEmail.ts`. |
 | Tests | The helpers (including leaving out extension markup), the three mutation hooks, the body editor (sandbox, editing on and off, plain-text paste, refused drop, an undone edit reported as no change, Grammarly asked to stay out) and a dialog test for each control and refusal. |
+| `src/features/people-ops/api/peopleOpsTypes.ts` | Add `onboardingEmailStatus` (`"DRAFT"`, `"SENT"` or `null`) to `NewJoiner`. |
+| `src/features/people-ops/pages/NewJoinersPage.tsx` | The Sent and Draft chips beside Preview. |
+| `src/features/people-ops/api/useOnboardingEmail.ts` | Mark the New Joiners list stale after a save, a reset, a send, a failed send and a `409`, so its chips update while it is open behind the dialog. A save the People App refuses (`400`) leaves it alone. |
+| Tests | The chips on the page, and the list read again (or not) after each change. |
 
 Nothing else lists the Onboarding pages one by one: the rail gate reads `requires`, and the Novera
 catalog has no per-page entries. The rail test is the only other place to update.
@@ -450,5 +462,8 @@ catalog has no per-page entries. The rail test is the only other place to update
 - "Went out but couldn't be recorded" is recognised by the start of the People App's message ("The
   onboarding email was sent, but"), as the endpoint gives it the same `500` as other failures.
 - The Sent time is shown as the People App gives it, with no time zone conversion.
+- The list shows no chip when nothing is saved, rather than "Template".
+- The list has no filter or sort by onboarding email status, and the Sent chip has no tooltip with
+  the date; both can come later.
 - `atsDbConfig` is required, as `promotionDbConfig` is, rather than optional.
 - People App goes to 1.6.0 (minor) and One WSO2 to 0.3.4 (patch).

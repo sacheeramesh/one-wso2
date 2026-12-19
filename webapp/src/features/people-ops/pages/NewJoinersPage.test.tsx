@@ -75,6 +75,7 @@ function joiner(overrides: Partial<NewJoiner>): NewJoiner {
     offerLocation: "Colombo",
     startDate: "2027-01-05",
     acceptedOn: "2026-12-10",
+    onboardingEmailStatus: null,
     ...overrides,
   };
 }
@@ -148,6 +149,20 @@ describe("NewJoinersPage", () => {
     expect(screen.getByRole("dialog", { name: "Onboarding email" })).toHaveTextContent("John Doe (22)");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("marks a sent onboarding email Sent and a saved draft Draft, beside Preview", () => {
+    state.data = [
+      joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Jane", onboardingEmailStatus: "SENT" }),
+      joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", onboardingEmailStatus: "DRAFT" }),
+      joiner({ offerId: 3, candidateVacancyId: 3, firstName: "Jim", onboardingEmailStatus: null }),
+    ];
+    render(<NewJoinersPage />);
+    const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-1)!;
+    expect(cell("Jane Doe")).toHaveTextContent(/^PreviewSent$/);
+    expect(cell("John Doe")).toHaveTextContent(/^PreviewDraft$/);
+    // Nothing saved yet: no chip, as some new joiners have no template at all.
+    expect(cell("Jim Doe")).toHaveTextContent(/^Preview$/);
   });
 
   it("shows a named spinner while loading", () => {

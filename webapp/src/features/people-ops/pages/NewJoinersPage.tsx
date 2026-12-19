@@ -19,6 +19,7 @@ import {
   AdapterDateFns,
   Box,
   Button,
+  Chip,
   CircularProgress,
   DatePickers,
   IconButton,
@@ -52,8 +53,9 @@ import {
 } from "../onboarding/newJoiners";
 
 // New Joiners: everyone whose latest ATS offer is accepted, so People Ops can
-// start onboarding them (docs/specs/new-joiners.md). Each row previews that
-// joiner's onboarding email (OnboardingEmailDialog); sending it comes later.
+// start onboarding them (docs/specs/new-joiners.md). Each row opens that
+// joiner's onboarding email (OnboardingEmailDialog), to change and send it, and
+// marks it Draft or Sent once HR has saved or sent it.
 // Admin only, as the People App backend has it.
 //
 // Only the new joiners whose start date falls in the picked range are loaded:
@@ -236,16 +238,24 @@ function NewJoinersList() {
                         {orDash(joiner.acceptedOn)}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={<MailIcon size={14} />}
-                          onClick={() => setEmailFor(joiner)}
-                          aria-label={`Preview onboarding email for ${newJoinerName(joiner) || "this new joiner"}`}
-                          sx={{ whiteSpace: "nowrap" }}
-                        >
-                          Preview
-                        </Button>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<MailIcon size={14} />}
+                            onClick={() => setEmailFor(joiner)}
+                            aria-label={`Preview onboarding email for ${newJoinerName(joiner) || "this new joiner"}`}
+                            sx={{ whiteSpace: "nowrap" }}
+                          >
+                            Preview
+                          </Button>
+                          {joiner.onboardingEmailStatus === "SENT" && (
+                            <Chip label="Sent" size="small" color="success" variant="outlined" />
+                          )}
+                          {joiner.onboardingEmailStatus === "DRAFT" && (
+                            <Chip label="Draft" size="small" variant="outlined" />
+                          )}
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   ))

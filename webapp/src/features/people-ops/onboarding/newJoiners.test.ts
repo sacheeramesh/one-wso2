@@ -47,6 +47,7 @@ function joiner(overrides: Partial<NewJoiner>): NewJoiner {
     offerLocation: "Colombo",
     startDate: "2027-01-05",
     acceptedOn: "2026-12-10",
+    onboardingEmailStatus: null,
     ...overrides,
   };
 }

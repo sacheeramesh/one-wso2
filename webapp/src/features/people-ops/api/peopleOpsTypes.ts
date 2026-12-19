@@ -433,6 +433,8 @@ export interface NewJoiner {
   startDate: string | null;
   // The offer's last update: the ATS never changes an offer once accepted.
   acceptedOn: string;
+  // Where their onboarding email stands: null until HR saves or sends it.
+  onboardingEmailStatus: Exclude<OnboardingEmailStatus, "TEMPLATE"> | null;
 }
 
 // A file the onboarding email attaches, from its template's storage folder.

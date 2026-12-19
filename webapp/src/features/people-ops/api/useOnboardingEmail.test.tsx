@@ -49,6 +49,7 @@ const { HttpError } = await import("@api/http");
 const { useOnboardingEmail, useResetOnboardingEmail, useSaveOnboardingEmail, useSendOnboardingEmail } = await import(
   "./useOnboardingEmail"
 );
+const { NEW_JOINERS_KEY } = await import("./useNewJoiners");
 
 const EMAIL = {
   candidateVacancyId: 42,
@@ -85,8 +86,13 @@ function renderWith<T>(useChange: (id: number) => T) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => ({ email: useOnboardingEmail(42), change: useChange(42) }), { wrapper });
+  // A New Joiners page behind the dialog, whose chips show where each email stands.
+  client.setQueryData(LIST_KEY, []);
+  return { client, ...renderHook(() => ({ email: useOnboardingEmail(42), change: useChange(42) }), { wrapper }) };
 }
+
+const LIST_KEY = [...NEW_JOINERS_KEY, "u1", { startFrom: "2026-11-19", startTo: null }];
+const listReadAgain = (client: QueryClient) => client.getQueryState(LIST_KEY)?.isInvalidated === true;
 
 describe("useOnboardingEmail", () => {
   it("asks for the picked joiner's onboarding email", async () => {
@@ -114,6 +120,14 @@ describe("useSaveOnboardingEmail", () => {
     await waitFor(() => expect(result.current.email.data).toEqual(DRAFT));
   });
 
+  it("has the New Joiners list read again, so its chip shows the draft", async () => {
+    mocks.put.mockResolvedValue(DRAFT);
+    const { result, client } = renderWith(useSaveOnboardingEmail);
+    await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
+    await act(() => result.current.change.mutateAsync({ subject: "Hello", body: "<p>Hi</p>", cc: [] }));
+    expect(listReadAgain(client)).toBe(true);
+  });
+
   it("reads the email again when the save is refused because it was sent meanwhile", async () => {
     mocks.put.mockRejectedValue(new HttpError(URL, 409, JSON.stringify({ message: "This onboarding email has already been sent, so it can't be changed" })));
     const { result } = renderWith(useSaveOnboardingEmail);
@@ -123,12 +137,28 @@ describe("useSaveOnboardingEmail", () => {
     await waitFor(() => expect(result.current.email.data).toEqual(SENT));
   });
 
+  it("has the list read again too when the save finds it sent meanwhile", async () => {
+    mocks.put.mockRejectedValue(new HttpError(URL, 409, JSON.stringify({ message: "This onboarding email has already been sent, so it can't be changed" })));
+    const { result, client } = renderWith(useSaveOnboardingEmail);
+    await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
+    await act(() => expect(result.current.change.mutateAsync({ subject: "Hello", body: "", cc: [] })).rejects.toThrow());
+    expect(listReadAgain(client)).toBe(true);
+  });
+
   it("doesn't read it again when the People App only asks for a fix", async () => {
     mocks.put.mockRejectedValue(new HttpError(URL, 400, JSON.stringify({ message: "The subject can't be empty." })));
     const { result } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
     await act(() => expect(result.current.change.mutateAsync({ subject: "", body: "", cc: [] })).rejects.toThrow());
     expect(mocks.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the list alone when nothing was saved", async () => {
+    mocks.put.mockRejectedValue(new HttpError(URL, 400, JSON.stringify({ message: "The subject can't be empty." })));
+    const { result, client } = renderWith(useSaveOnboardingEmail);
+    await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
+    await act(() => expect(result.current.change.mutateAsync({ subject: "", body: "", cc: [] })).rejects.toThrow());
+    expect(listReadAgain(client)).toBe(false);
   });
 });
 
@@ -143,6 +173,15 @@ describe("useResetOnboardingEmail", () => {
     expect(mocks.del).toHaveBeenCalledWith(URL, "tok");
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
   });
+
+  it("has the New Joiners list read again, so its Draft chip goes", async () => {
+    mocks.get.mockResolvedValue(DRAFT);
+    mocks.del.mockResolvedValue(undefined);
+    const { result, client } = renderWith(useResetOnboardingEmail);
+    await waitFor(() => expect(result.current.email.data).toEqual(DRAFT));
+    await act(() => result.current.change.mutateAsync());
+    expect(listReadAgain(client)).toBe(true);
+  });
 });
 
 describe("useSendOnboardingEmail", () => {
@@ -155,11 +194,27 @@ describe("useSendOnboardingEmail", () => {
     await waitFor(() => expect(result.current.email.data).toEqual(SENT));
   });
 
+  it("has the New Joiners list read again, so its chip shows Sent", async () => {
+    mocks.post.mockResolvedValue(SENT);
+    const { result, client } = renderWith(useSendOnboardingEmail);
+    await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
+    await act(() => result.current.change.mutateAsync());
+    expect(listReadAgain(client)).toBe(true);
+  });
+
   it("reads the email again after a failed send, so the dialog shows whether it went out", async () => {
     mocks.post.mockRejectedValue(new HttpError(`${URL}/send`, 500, JSON.stringify({ message: "Couldn't send the onboarding email. Try again." })));
     const { result } = renderWith(useSendOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
     await act(() => expect(result.current.change.mutateAsync()).rejects.toThrow());
     await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("has the list read again after a failed send too, as it may have gone out", async () => {
+    mocks.post.mockRejectedValue(new HttpError(`${URL}/send`, 500, JSON.stringify({ message: "Couldn't send the onboarding email. Try again." })));
+    const { result, client } = renderWith(useSendOnboardingEmail);
+    await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
+    await act(() => expect(result.current.change.mutateAsync()).rejects.toThrow());
+    expect(listReadAgain(client)).toBe(true);
   });
 });

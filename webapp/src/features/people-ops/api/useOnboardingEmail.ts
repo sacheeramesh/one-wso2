@@ -29,6 +29,7 @@ import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { peopleBackendUrl, peopleServiceUrls } from "@config/apiConfig";
 import type { OnboardingEmail, OnboardingEmailDraft } from "./peopleOpsTypes";
+import { NEW_JOINERS_KEY } from "./useNewJoiners";
 
 export const ONBOARDING_EMAIL_KEY = ["people-ops", "onboarding-email"] as const;
 
@@ -71,10 +72,18 @@ function requireEmail(email: OnboardingEmail | null): OnboardingEmail {
   return email;
 }
 
+// The New Joiners list behind the dialog shows where each email stands, so it
+// is read again whenever that may have changed.
+function readListAgain(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: NEW_JOINERS_KEY });
+}
+
 // A 409 means the email was sent meanwhile: read it again, so the dialog shows
 // it as sent instead of letting HR keep editing.
 function readAgainIfSent(qc: QueryClient, candidateVacancyId: number | null, err: unknown): void {
-  if (err instanceof HttpError && err.status === 409) void qc.refetchQueries(joinerEmail(candidateVacancyId));
+  if (!(err instanceof HttpError && err.status === 409)) return;
+  void qc.refetchQueries(joinerEmail(candidateVacancyId));
+  readListAgain(qc);
 }
 
 // Saves HR's draft: the subject, body and cc. The People App answers with the
@@ -89,6 +98,7 @@ export function useSaveOnboardingEmail(candidateVacancyId: number | null) {
     },
     onSuccess: (email) => {
       qc.setQueriesData<OnboardingEmail>(joinerEmail(candidateVacancyId), email);
+      readListAgain(qc);
     },
     onError: (err) => readAgainIfSent(qc, candidateVacancyId, err),
   });
@@ -103,7 +113,10 @@ export function useResetOnboardingEmail(candidateVacancyId: number | null) {
       const url = peopleServiceUrls.newJoinerOnboardingEmail(requireJoiner(candidateVacancyId));
       await authedDelete(url, await getAccessToken());
     },
-    onSuccess: () => qc.refetchQueries(joinerEmail(candidateVacancyId)),
+    onSuccess: () => {
+      readListAgain(qc);
+      return qc.refetchQueries(joinerEmail(candidateVacancyId));
+    },
     onError: (err) => readAgainIfSent(qc, candidateVacancyId, err),
   });
 }
@@ -121,7 +134,11 @@ export function useSendOnboardingEmail(candidateVacancyId: number | null) {
     },
     onSuccess: (email) => {
       qc.setQueriesData<OnboardingEmail>(joinerEmail(candidateVacancyId), email);
+      readListAgain(qc);
     },
-    onError: () => void qc.refetchQueries(joinerEmail(candidateVacancyId)),
+    onError: () => {
+      void qc.refetchQueries(joinerEmail(candidateVacancyId));
+      readListAgain(qc);
+    },
   });
 }

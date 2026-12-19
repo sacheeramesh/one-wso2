@@ -73,6 +73,7 @@ const JOINER = {
   offerLocation: "Colombo",
   startDate: "2027-01-05",
   acceptedOn: "2026-12-10",
+  onboardingEmailStatus: null,
 } satisfies NewJoiner;
 
 const EMAIL: OnboardingEmail = {
