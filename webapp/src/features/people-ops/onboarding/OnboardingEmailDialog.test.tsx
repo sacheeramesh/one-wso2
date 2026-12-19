@@ -138,7 +138,7 @@ describe("loading the onboarding email", () => {
     render(<OnboardingEmailDialog joiner={JOINER} onClose={vi.fn()} />);
     expect(within(dialog()).getByText("There's no onboarding email for BR Internship offers yet.")).toBeInTheDocument();
     expect(within(dialog()).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-    expect(within(dialog()).queryByRole("button", { name: "Send…" })).not.toBeInTheDocument();
+    expect(within(dialog()).queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
   });
 
   it("offers a retry when loading fails for another reason", async () => {
@@ -225,7 +225,7 @@ describe("an email not sent yet", () => {
   it("can't be sent when the ATS has no one to send it to", () => {
     open({ ...EMAIL, to: "" });
     expect(header("To")).toHaveTextContent("No personal email in the ATS");
-    expect(button("Send…")).toBeDisabled();
+    expect(button("Send")).toBeDisabled();
   });
 
   it("can't be changed or sent while a change is being made", () => {
@@ -233,7 +233,7 @@ describe("an email not sent yet", () => {
     open();
     expect(subject()).toBeDisabled();
     expect(editor()).toHaveAttribute("data-editable", "false");
-    expect(button("Send…")).toBeDisabled();
+    expect(button("Send")).toBeDisabled();
   });
 });
 
@@ -320,7 +320,7 @@ describe("sending", () => {
   it("asks first, naming who gets it and that it goes only once", async () => {
     const user = userEvent.setup();
     open();
-    await user.click(button("Send…"));
+    await user.click(button("Send"));
     const question = asked("Send the onboarding email?");
     expect(question).toHaveTextContent(
       "It goes to jane@example.com, with offers@example.com, hr@example.com copied. It can be sent only once, and can't be changed afterwards.",
@@ -333,7 +333,7 @@ describe("sending", () => {
   it("says it goes only to the debug inbox while the People App is in debug mode", async () => {
     const user = userEvent.setup();
     open({ ...EMAIL, debugRecipients: DEBUG });
-    await user.click(button("Send…"));
+    await user.click(button("Send"));
     expect(asked("Send the onboarding email?")).toHaveTextContent(
       "Debug mode is on, so it goes only to debug@example.com, not to jane@example.com or anyone copied.",
     );
@@ -343,7 +343,7 @@ describe("sending", () => {
     const user = userEvent.setup();
     open();
     await user.type(subject(), "!");
-    await user.click(button("Send…"));
+    await user.click(button("Send"));
     expect(asked("Send the onboarding email?")).toHaveTextContent("Your changes are saved first.");
     await user.click(within(asked("Send the onboarding email?")).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(mutations.send.mutateAsync).toHaveBeenCalled());
@@ -356,7 +356,7 @@ describe("sending", () => {
     mutations.save.mutateAsync.mockRejectedValue(refused(400, "The subject can't be empty."));
     open();
     await user.clear(subject());
-    await user.click(button("Send…"));
+    await user.click(button("Send"));
     await user.click(within(asked("Send the onboarding email?")).getByRole("button", { name: "Send" }));
     expect(await within(dialog()).findByText("The subject can't be empty. The email wasn't sent.")).toBeInTheDocument();
     expect(mutations.send.mutateAsync).not.toHaveBeenCalled();
@@ -366,10 +366,10 @@ describe("sending", () => {
     const user = userEvent.setup();
     mutations.send.mutateAsync.mockRejectedValue(refused(500, "Couldn't send the onboarding email. Try again."));
     open();
-    await user.click(button("Send…"));
+    await user.click(button("Send"));
     await user.click(within(asked("Send the onboarding email?")).getByRole("button", { name: "Send" }));
     expect(await within(dialog()).findByText("Couldn't send the onboarding email. Try again.")).toBeInTheDocument();
-    expect(button("Send…")).toBeEnabled();
+    expect(button("Send")).toBeEnabled();
   });
 
   it("won't send again when the email went out but the People App couldn't record it", async () => {
@@ -378,10 +378,10 @@ describe("sending", () => {
       "The onboarding email was sent, but the People App couldn't record it. Don't send it again; ask the People App team to record it.";
     mutations.send.mutateAsync.mockRejectedValue(refused(500, message));
     open();
-    await user.click(button("Send…"));
+    await user.click(button("Send"));
     await user.click(within(asked("Send the onboarding email?")).getByRole("button", { name: "Send" }));
     expect(await within(dialog()).findByText(message)).toBeInTheDocument();
-    expect(button("Send…")).toBeDisabled();
+    expect(button("Send")).toBeDisabled();
   });
 });
 
@@ -398,7 +398,7 @@ describe("a sent email", () => {
     open(SENT);
     expect(within(dialog()).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(dialog()).queryByTestId("body-editor")).not.toBeInTheDocument();
-    for (const name of ["Save draft", "Reset to template", "Send…"]) {
+    for (const name of ["Save draft", "Reset to template", "Send"]) {
       expect(within(dialog()).queryByRole("button", { name })).not.toBeInTheDocument();
     }
   });

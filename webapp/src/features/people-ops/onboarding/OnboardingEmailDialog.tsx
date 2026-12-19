@@ -316,7 +316,7 @@ function OnboardingEmailPanel({
                   disabled={busy || notRecorded || unsent.saved.to === ""}
                   onClick={() => askSend(unsent.saved, unsent.draft)}
                 >
-                  {send.isPending ? "Sending…" : "Send…"}
+                  {send.isPending ? "Sending…" : "Send"}
                 </Button>
               </>
             )}

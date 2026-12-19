@@ -172,7 +172,7 @@ template and its files can change.
   - **Close.** With unsaved changes it asks "Discard your changes?", with **Keep editing** and
     **Discard**.
   - **Save draft**, on once something has changed (`PUT`).
-  - **Send…** asks "Send the onboarding email?", naming who gets it: "It goes to …, with … copied."
+  - **Send** asks "Send the onboarding email?", naming who gets it: "It goes to …, with … copied."
     In debug mode: "Debug mode is on, so it goes only to …, not to … or anyone copied." With unsaved
     changes it adds "Your changes are saved first." It always ends "It can be sent only once, and
     can't be changed afterwards." **Send** then saves any changes and sends (`POST …/send`). If the
@@ -397,7 +397,7 @@ They check that the query:
 | `src/features/people-ops/api/peopleOpsTypes.ts` | Add `status`, `sentBy`, `sentOn` and `debugRecipients` to `OnboardingEmail`, and the `OnboardingEmailDraft` type. |
 | `src/features/people-ops/api/useOnboardingEmail.ts` | Add `useSaveOnboardingEmail` (PUT; shows the returned email), `useResetOnboardingEmail` (DELETE, then reads the email again) and `useSendOnboardingEmail` (POST; shows the returned email, and reads it again after any failure). A `409` on save or reset reads it again. |
 | `src/features/people-ops/onboarding/OnboardingEmailBodyEditor.tsx` | The in-place body editor. |
-| `src/features/people-ops/onboarding/OnboardingEmailDialog.tsx` | Editing, Save draft, Reset to template, Send…, the debug warning and the sent view; `serializeDocument`, `emailChanged`, `sentOnLabel` and `splitAddresses` in `onboardingEmail.ts`. |
+| `src/features/people-ops/onboarding/OnboardingEmailDialog.tsx` | Editing, Save draft, Reset to template, Send, the debug warning and the sent view; `serializeDocument`, `emailChanged`, `sentOnLabel` and `splitAddresses` in `onboardingEmail.ts`. |
 | Tests | The helpers (including leaving out extension markup), the three mutation hooks, the body editor (sandbox, editing on and off, plain-text paste, refused drop, an undone edit reported as no change, Grammarly asked to stay out) and a dialog test for each control and refusal. |
 
 Nothing else lists the Onboarding pages one by one: the rail gate reads `requires`, and the Novera
