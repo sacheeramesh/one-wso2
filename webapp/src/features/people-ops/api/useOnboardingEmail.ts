@@ -14,19 +14,21 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// One new joiner's onboarding email, as the People App would send it — the
-// preview on New Joiners. Nothing is asked for until a joiner is picked. A 404
-// means the joiner has no onboarding email (no template for their country and
-// employment type); like a 403, it is not retried.
+// One new joiner's onboarding email on New Joiners: what was sent once it is
+// sent, otherwise HR's draft, otherwise the template — and the changes HR can
+// make to it: save a draft, reset it to the template, send it. Nothing is asked
+// for until a joiner is picked. A 404 means the joiner has no onboarding email
+// (no template for their country and employment type); like a 403, it is not
+// retried.
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryFilters } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
-import { authedGet } from "@api/http";
+import { authedDelete, authedGet, authedPost, authedPut, HttpError } from "@api/http";
 import { httpRetry } from "@api/errors";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { peopleBackendUrl, peopleServiceUrls } from "@config/apiConfig";
-import type { OnboardingEmail } from "./peopleOpsTypes";
+import type { OnboardingEmail, OnboardingEmailDraft } from "./peopleOpsTypes";
 
 export const ONBOARDING_EMAIL_KEY = ["people-ops", "onboarding-email"] as const;
 
@@ -52,4 +54,74 @@ export function useOnboardingEmail(candidateVacancyId: number | null) {
     retry: httpRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
+}
+
+// The email query of one joiner, whoever is signed in.
+function joinerEmail(candidateVacancyId: number | null): QueryFilters {
+  return { queryKey: ONBOARDING_EMAIL_KEY, predicate: (query) => query.queryKey.at(-1) === candidateVacancyId };
+}
+
+function requireJoiner(candidateVacancyId: number | null): number {
+  if (candidateVacancyId === null) throw new Error("No new joiner picked.");
+  return candidateVacancyId;
+}
+
+function requireEmail(email: OnboardingEmail | null): OnboardingEmail {
+  if (!email) throw new Error("The People App sent back no onboarding email.");
+  return email;
+}
+
+// A 409 means the email was sent meanwhile: read it again, so the dialog shows
+// it as sent instead of letting HR keep editing.
+function readAgainIfSent(qc: QueryClient, candidateVacancyId: number | null, err: unknown): void {
+  if (err instanceof HttpError && err.status === 409) void qc.refetchQueries(joinerEmail(candidateVacancyId));
+}
+
+// Saves HR's draft: the subject, body and cc. The People App answers with the
+// email as it now stands, which the dialog shows.
+export function useSaveOnboardingEmail(candidateVacancyId: number | null) {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<OnboardingEmail, Error, OnboardingEmailDraft>({
+    mutationFn: async (draft) => {
+      const url = peopleServiceUrls.newJoinerOnboardingEmail(requireJoiner(candidateVacancyId));
+      return requireEmail(await authedPut<OnboardingEmail>(url, await getAccessToken(), draft));
+    },
+    onSuccess: (email) => {
+      qc.setQueriesData<OnboardingEmail>(joinerEmail(candidateVacancyId), email);
+    },
+    onError: (err) => readAgainIfSent(qc, candidateVacancyId, err),
+  });
+}
+
+// Throws HR's draft away. The email is then read again, back to the template.
+export function useResetOnboardingEmail(candidateVacancyId: number | null) {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<void, Error, void>({
+    mutationFn: async () => {
+      const url = peopleServiceUrls.newJoinerOnboardingEmail(requireJoiner(candidateVacancyId));
+      await authedDelete(url, await getAccessToken());
+    },
+    onSuccess: () => qc.refetchQueries(joinerEmail(candidateVacancyId)),
+    onError: (err) => readAgainIfSent(qc, candidateVacancyId, err),
+  });
+}
+
+// Sends the email, once, from what the People App has saved: unsaved changes
+// must be saved first. After any failure the email is read again, so the
+// dialog shows whether it went out.
+export function useSendOnboardingEmail(candidateVacancyId: number | null) {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<OnboardingEmail, Error, void>({
+    mutationFn: async () => {
+      const url = peopleServiceUrls.newJoinerOnboardingEmailSend(requireJoiner(candidateVacancyId));
+      return requireEmail(await authedPost<OnboardingEmail>(url, await getAccessToken(), {}));
+    },
+    onSuccess: (email) => {
+      qc.setQueriesData<OnboardingEmail>(joinerEmail(candidateVacancyId), email);
+    },
+    onError: () => void qc.refetchQueries(joinerEmail(candidateVacancyId)),
+  });
 }

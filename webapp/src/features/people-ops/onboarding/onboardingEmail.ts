@@ -14,7 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Small helpers for the onboarding email preview (OnboardingEmailDialog).
+// Small helpers for the onboarding email dialog (OnboardingEmailDialog).
+
+import type { OnboardingEmailDraft } from "../api/peopleOpsTypes";
 
 const KB = 1024;
 const MB = KB * 1024;
@@ -25,4 +27,75 @@ export function fileSize(bytes: number): string {
   if (bytes < KB) return `${bytes} B`;
   const [value, unit] = bytes < MB ? [bytes / KB, "KB"] : [bytes / MB, "MB"];
   return `${Number(value.toFixed(1))} ${unit}`;
+}
+
+// An edited email's HTML, read back from the frame HR typed in: the whole
+// document, so the doctype, the head's styles and the template's comments go
+// out as they came in — but not what browser extensions put into the page.
+export function serializeDocument(doc: Document): string {
+  const parts: string[] = [];
+  for (const node of Array.from(withoutExtensions(doc).childNodes)) {
+    if (node.nodeType === Node.DOCUMENT_TYPE_NODE) {
+      parts.push(doctypeOf(node as DocumentType));
+    } else if (node.nodeType === Node.COMMENT_NODE) {
+      parts.push(`<!--${(node as Comment).data}-->`);
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      parts.push((node as Element).outerHTML);
+    }
+  }
+  return parts.join("\n");
+}
+
+// Writing checkers write into editable pages. Grammarly and LanguageTool add
+// their own elements — custom elements, with a hyphen in the tag name, which
+// email HTML never uses — and data-gr…, data-gramm… and data-lt-… markers.
+const EXTENSION_ATTRIBUTE = /^data-(gr-|new-gr-|gramm|enable-grammarly|lt-)/i;
+
+// A copy of the page without them; the page itself is left alone, so the
+// extensions keep working while HR types.
+function withoutExtensions(doc: Document): Document {
+  const copy = doc.cloneNode(true) as Document;
+  for (const element of Array.from(copy.querySelectorAll("*"))) {
+    if (element.localName.includes("-")) {
+      element.remove();
+      continue;
+    }
+    for (const { name } of Array.from(element.attributes)) {
+      if (EXTENSION_ATTRIBUTE.test(name)) element.removeAttribute(name);
+    }
+  }
+  return copy;
+}
+
+function doctypeOf({ name, publicId, systemId }: DocumentType): string {
+  const ids = publicId ? ` PUBLIC "${publicId}"${systemId ? ` "${systemId}"` : ""}` : systemId ? ` SYSTEM "${systemId}"` : "";
+  return `<!DOCTYPE ${name}${ids}>`;
+}
+
+// Whether HR has changed anything since the email was last loaded or saved.
+export function emailChanged(current: OnboardingEmailDraft, saved: OnboardingEmailDraft): boolean {
+  return (
+    current.subject !== saved.subject ||
+    current.body !== saved.body ||
+    current.cc.length !== saved.cc.length ||
+    current.cc.some((address, i) => address !== saved.cc[i])
+  );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// When the email was sent, as People Ops read it: "19 Dec 2026, 21:50". The
+// People App's time is shown as it came, with no time zone conversion.
+export function sentOnLabel(sentOn: string | null): string {
+  if (!sentOn) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(sentOn);
+  if (!match) return sentOn;
+  const [, year, month, day, hour, minute] = match;
+  const monthName = MONTHS[Number(month) - 1];
+  return monthName ? `${Number(day)} ${monthName} ${year}, ${hour}:${minute}` : sentOn;
+}
+
+// Addresses typed into the cc box, one or several at a time.
+export function splitAddresses(text: string): string[] {
+  return text.split(/[\s,;]+/).filter((address) => address !== "");
 }

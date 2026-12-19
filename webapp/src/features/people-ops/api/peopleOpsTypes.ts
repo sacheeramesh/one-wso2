@@ -454,4 +454,24 @@ export interface OnboardingEmail {
   // HTML, from the template: show it only in a sandboxed frame.
   body: string;
   attachments: OnboardingAttachment[];
+  status: OnboardingEmailStatus;
+  // Who sent it and when ("yyyy-MM-dd HH:mm:ss", as the People App's database
+  // keeps it); null until it is sent.
+  sentBy: string | null;
+  sentOn: string | null;
+  // Non-empty while the People App's debug mode is on: every email it sends
+  // then goes only to these addresses, never to the joiner or anyone copied.
+  debugRecipients: string[];
+}
+
+// TEMPLATE: built from the template, nothing saved. DRAFT: HR's saved draft.
+// SENT: as it went out; it can't be changed or sent again.
+export type OnboardingEmailStatus = "TEMPLATE" | "DRAFT" | "SENT";
+
+// What HR can change before sending. To and the attachments always come from
+// the ATS and the template's folder.
+export interface OnboardingEmailDraft {
+  subject: string;
+  body: string;
+  cc: string[];
 }

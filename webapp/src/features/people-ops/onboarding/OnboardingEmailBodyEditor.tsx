@@ -1,0 +1,99 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+// The onboarding email's body, edited where it stands: the template's HTML in
+// a frame HR types into, so its layout, colours, images and tables stay as
+// designed and only the words HR changes are different.
+//
+// The frame is sandboxed without allow-scripts, so nothing in the template can
+// run. allow-same-origin is there only so this app can switch on editing and
+// read the edited HTML back. Pasting puts in plain text and dropping is
+// refused, so no outside HTML gets in that way. Writing checkers such as
+// Grammarly are asked to stay out, and their markup is never saved.
+
+import { useEffect, useRef } from "react";
+import { Box } from "@wso2/oxygen-ui";
+import { serializeDocument } from "./onboardingEmail";
+
+export default function OnboardingEmailBodyEditor({
+  html,
+  editable,
+  onChange,
+}: {
+  /** The email as last loaded or saved. A new value reloads the frame. */
+  html: string;
+  /** False while the email can't be changed, e.g. while it is being saved. */
+  editable: boolean;
+  /** The edited email, whole; `html` itself once every change is undone. */
+  onChange: (html: string) => void;
+}) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  // The document's listeners outlive renders: they read the latest props here.
+  const latest = useRef<Latest>({ editable, onChange });
+  useEffect(() => {
+    latest.current.editable = editable;
+    latest.current.onChange = onChange;
+  });
+  useEffect(() => {
+    const doc = frame.current?.contentDocument;
+    if (doc) doc.designMode = editable ? "on" : "off";
+  }, [editable]);
+
+  return (
+    <Box
+      component="iframe"
+      ref={frame}
+      title="Onboarding email"
+      srcDoc={html}
+      sandbox="allow-same-origin"
+      onLoad={() => startEditing(frame.current, latest.current)}
+      sx={{ width: "100%", height: 520, border: 1, borderColor: "divider", borderRadius: 1, bgcolor: "#fff" }}
+    />
+  );
+}
+
+const CHECKERS_STAY_OUT = ["data-gramm", "data-gramm_editor", "data-enable-grammarly"];
+
+interface Latest {
+  editable: boolean;
+  onChange: (html: string) => void;
+}
+
+// Switches on editing in the frame's newly loaded document and listens to it.
+// The listeners read `latest`, which the editor keeps up to date.
+function startEditing(element: HTMLIFrameElement | null, latest: Latest) {
+  const doc = element?.contentDocument;
+  if (!element || !doc) return;
+  const loaded = element.srcdoc;
+  // Grammarly's own opt-out. What it and other checkers still add is left out
+  // when the HTML is read back (serializeDocument).
+  for (const name of CHECKERS_STAY_OUT) doc.body?.setAttribute(name, "false");
+  // The browser writes HTML a little differently from the template; compare
+  // against its own first reading, so an undone edit reports no change.
+  const pristine = serializeDocument(doc);
+  doc.designMode = latest.editable ? "on" : "off";
+  doc.addEventListener("input", () => {
+    if (!latest.editable) return;
+    const now = serializeDocument(doc);
+    latest.onChange(now === pristine ? loaded : now);
+  });
+  doc.addEventListener("paste", (event) => {
+    event.preventDefault();
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (latest.editable && text) doc.execCommand("insertText", false, text);
+  });
+  doc.addEventListener("drop", (event) => event.preventDefault());
+}

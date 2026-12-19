@@ -15,18 +15,18 @@ about it from the ATS's "Offer accepted" email. New Joiners gives them one list 
 accepted, inside One WSO2, next to the screens they use to create employees.
 
 This is the first step of moving post-acceptance work out of the ATS and into the People App. The
-next step, sending each new joiner the onboarding documents email for their hiring location, builds
-on this list and is not covered here.
+next step is sending each new joiner the onboarding documents email for their hiring location. It
+builds on this list, and this spec covers the email's dialog: preview, edit, save, reset and send.
 
 ## In and out of scope
 
 **In:** a read-only list of accepted offers for a range of start dates, with search, sorting and
-paging, and a preview of each new joiner's onboarding email.
+paging, and each new joiner's onboarding email, which HR can change, save as a draft, reset to the
+template and send once.
 
 **Out, for later steps:**
 
-- editing and sending the onboarding email from One WSO2: the People App backend can save, reset and
-  send it (below), and the dialog gets those controls in the next step
+- showing on the list which onboarding emails were sent: the list endpoint doesn't return it
 - the per-location document lists
 - picking a People App hiring location (`companies_allowed_locations`) for a new joiner
 - turning a new joiner into an employee
@@ -138,24 +138,62 @@ on the rows loaded.
 - When either date is set, "Nobody in these dates" and "Nothing matches" add: "Widen the start
   dates to see more."
 
-### Onboarding email preview
+### Onboarding email
 
-**Preview** opens a dialog, "Onboarding email" with the joiner's name under it, showing the email
-exactly as the People App would build it. Nothing is saved or sent; the footer says "Preview only.
-Nothing is saved or sent."
+**Preview** opens a dialog, "Onboarding email" with the joiner's name under it and a chip for where
+the email stands: **Template**, **Draft** or **Sent**, plus **Unsaved changes** while HR has
+changed something since it was loaded or saved. It is loaded fresh each time it opens, as the
+template and its files can change.
 
-- **To, Cc, Subject:** To is the joiner's personal email. With none, it reads "No personal email in
-  the ATS, so this email can't be sent yet." An empty cc shows "—".
+**Not sent yet:**
+
+- **Debug mode:** while the People App's `debugRecipients` is set, a warning says "Debug mode is
+  on: this email goes only to …, not to the new joiner or anyone copied."
+- **To:** the joiner's personal email, from the ATS; it can't be changed. With none, it reads "No
+  personal email in the ATS, so this email can't be sent yet." and Send is off.
+- **Cc:** the addresses as chips. Typing a comma, semicolon or space, pressing Enter, or leaving the
+  box adds what was typed; an address already there isn't added twice.
+- **Subject:** a one-line text box.
 - **Attachments:** each file in the template's storage folder, with its size ("979 B", "1.6 KB").
-  An empty folder shows "No files to attach."
-- **The email:** the filled-in HTML body in an `iframe` with `sandbox=""` (every restriction on), so
-  the template renders but can't run scripts, reach One WSO2's origin or navigate it.
+  An empty folder shows "No files to attach." They can't be changed here.
+- **The email:** HR edits it where it stands, so the template's layout, colours, images and tables
+  stay as designed. It is the template's HTML in an `iframe` with `sandbox="allow-same-origin"` and
+  `designMode` on: without `allow-scripts` nothing in the template can run, and `allow-same-origin`
+  only lets One WSO2 read the edited HTML back. Pasting puts in plain text, and dropping is refused,
+  so no outside HTML gets in. What is saved is the whole document, doctype and head included, less
+  anything browser extensions put into the page: writing checkers such as Grammarly are asked to stay
+  out, and their elements and `data-gr…`, `data-gramm…` and `data-lt-…` markers are left out of what
+  is saved. A note above it says "Click into the email to change its words. Pasted text comes in
+  plain."
+- **Buttons:**
+  - **Reset to template**, shown for a saved draft or unsaved changes. It asks first. For a draft,
+    "Reset to the template?" throws the draft away in the People App (`DELETE`). For unsaved changes
+    to the template, "Discard your changes?" just puts the fields back.
+  - **Close.** With unsaved changes it asks "Discard your changes?", with **Keep editing** and
+    **Discard**.
+  - **Save draft**, on once something has changed (`PUT`).
+  - **Send…** asks "Send the onboarding email?", naming who gets it: "It goes to …, with … copied."
+    In debug mode: "Debug mode is on, so it goes only to …, not to … or anyone copied." With unsaved
+    changes it adds "Your changes are saved first." It always ends "It can be sent only once, and
+    can't be changed afterwards." **Send** then saves any changes and sends (`POST …/send`). If the
+    save fails, nothing is sent and the dialog says why, ending "The email wasn't sent."
+- While a save, reset or send runs, nothing can be changed or sent.
+- **Refusals:** the People App's message shows above the email, for example "Keep the subject on
+  one line." A `409` (sent meanwhile) reads the email again, so the dialog shows it as sent. After a
+  failed send the email is read again too. When the People App says the email went out but couldn't
+  be recorded, its message shows and Send stays off, so it isn't sent twice.
+
+**Sent:** "Sent on 19 Dec 2026, 21:50 by …", with To, Cc and Subject as text, the attachments, and
+the email as it went out in an `iframe` with `sandbox=""` (every restriction on). Nothing can be
+changed, reset or sent again; the only button is **Close**. The time is the People App's, shown as it
+comes, with no time zone conversion.
+
+**Loading and errors:**
+
 - **Loading:** a spinner named "Loading the onboarding email".
 - **No onboarding email (`404`):** the server's reason as an info notice, with no Retry. For
   example "There's no onboarding email for BR Internship offers yet."
 - **Failed:** "Couldn't load the onboarding email." with the server's message and **Retry**.
-
-It is loaded fresh each time it opens, as the template and its files can change.
 
 ## People App backend (people-ops-suite)
 
@@ -355,6 +393,12 @@ They check that the query:
 | `src/features/people-ops/onboarding/OnboardingEmailDialog.tsx` | The preview dialog, with `fileSize` in `onboardingEmail.ts`. |
 | `src/features/people-ops/pages/NewJoinersPage.tsx` | The Onboarding email column and its Preview button. |
 | Tests | `onboardingEmail.test.ts`, `useOnboardingEmail.test.tsx`, a dialog test for each state (including the sandboxed frame) and a page test that opens and closes it. |
+| `src/config/apiConfig.ts` | Add `newJoinerOnboardingEmailSend(candidateVacancyId)`. |
+| `src/features/people-ops/api/peopleOpsTypes.ts` | Add `status`, `sentBy`, `sentOn` and `debugRecipients` to `OnboardingEmail`, and the `OnboardingEmailDraft` type. |
+| `src/features/people-ops/api/useOnboardingEmail.ts` | Add `useSaveOnboardingEmail` (PUT; shows the returned email), `useResetOnboardingEmail` (DELETE, then reads the email again) and `useSendOnboardingEmail` (POST; shows the returned email, and reads it again after any failure). A `409` on save or reset reads it again. |
+| `src/features/people-ops/onboarding/OnboardingEmailBodyEditor.tsx` | The in-place body editor. |
+| `src/features/people-ops/onboarding/OnboardingEmailDialog.tsx` | Editing, Save draft, Reset to template, Send…, the debug warning and the sent view; `serializeDocument`, `emailChanged`, `sentOnLabel` and `splitAddresses` in `onboardingEmail.ts`. |
+| Tests | The helpers (including leaving out extension markup), the three mutation hooks, the body editor (sandbox, editing on and off, plain-text paste, refused drop, an undone edit reported as no change, Grammarly asked to stay out) and a dialog test for each control and refusal. |
 
 Nothing else lists the Onboarding pages one by one: the rail gate reads `requires`, and the Novera
 catalog has no per-page entries. The rail test is the only other place to update.
@@ -398,5 +442,13 @@ catalog has no per-page entries. The rail test is the only other place to update
 - Reset shows only when the dates differ from the on-load ones, and it also clears the search.
 - There are 25 rows a page, and rows aren't clickable.
 - The ATS gets its own read-only database user, separate from the promotion user.
+- The email body is edited in place, not in a rich-text editor: Quill would flatten the template's
+  tables, images and inline styles. Picked by the user on 2026-12-19.
+- Send saves unsaved changes first instead of refusing until they are saved.
+- Resetting unsaved changes to the template doesn't call the People App; there is nothing saved to
+  throw away.
+- "Went out but couldn't be recorded" is recognised by the start of the People App's message ("The
+  onboarding email was sent, but"), as the endpoint gives it the same `500` as other failures.
+- The Sent time is shown as the People App gives it, with no time zone conversion.
 - `atsDbConfig` is required, as `promotionDbConfig` is, rather than optional.
 - People App goes to 1.6.0 (minor) and One WSO2 to 0.3.4 (patch).
